@@ -1,96 +1,86 @@
-using System.Numerics;
-using BmSDK;
 using BmSDK.BmGame;
+using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.World;
 
 /// <summary>
-/// Solo, the game slows the whole world while you fly the remote control batarang, so the
-/// batarang is tuned to look right at that slowed speed. RemoveSlowMo keeps co-op at normal
-/// speed, which made the batarang fly ~3x too fast. In co-op, slow down just the batarang by
-/// the speed the game asked for instead. Solo is untouched.
-/// The batarang places itself along its flight path rather than using Velocity, so we scale
-/// how far it actually moved each tick and put it back at that point. Its 10 second control
-/// timer gets the same slowdown, since it would otherwise end the flight before the range
-/// limit does. Once the game asks for normal speed again the flight is over, so it's left
-/// to carry on as it does solo.
+/// Solo, the game slows the whole world while you fly the remote control batarang.
+/// <see cref="RemoveSlowMoComponent"/> blocks that in co-op, so this slows down just the
+/// batarang by the same amount.
 /// </summary>
 [ScriptComponent(AutoAttach = true)]
 public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProjectile_Controllable>
 {
-    // Anything bigger in one tick is a reset or teleport, not flight
-    const float MaxStep = 2000f;
+    private const string HomingState = "Homing";
 
-    // The timer that ends the player's control of the batarang
-    const string ControlTimerName = "HomingFinished";
+    private bool _stretchedTimer;
 
-    float _scale = 1f;
-    bool _stretchedTimer;
-    Vector3 _prev;
-    bool _hasPrev;
-
-    // Restart the control timer with the time it would have had at the slowed speed
-    void StretchControlTimer()
+    [ComponentRedirect(nameof(RBatarangProjectile_Controllable.Tick), State = HomingState)]
+    private void HomingTick(float deltaTime)
     {
-        if (_stretchedTimer)
+        // Without a camera the game ends the flight in this tick
+        if (!GameState.IsMultiplayer() || Owner.TrackingCam is null)
         {
+            Owner.Tick(deltaTime);
             return;
         }
 
-        foreach (var timer in Owner.Timers)
+        var scale = Owner.TrackingCam.FlightGameSpeed;
+
+        // Timers ignore the scaled delta time
+        if (!_stretchedTimer)
         {
-            if (timer.FuncName.ToString() == ControlTimerName)
-            {
-                _stretchedTimer = true;
-                Owner.SetTimer((timer.Rate - timer.Count) / _scale, false, ControlTimerName, Owner);
-                return;
-            }
+            _stretchedTimer = true;
+            Owner.SetTimer(
+                Owner.ControlledTime / scale,
+                false,
+                nameof(Owner.HomingFinished),
+                Owner
+            );
+        }
+
+        // The 180 flip already computes its Velocity from the real delta time
+        var isFlipping = Owner.bFlipBatarang || Owner.FlipBatarangTimer > 0f;
+
+        Owner.Tick(deltaTime * scale);
+
+        // Tick sets Velocity to full speed every time and physics applies it with the real delta time
+        if (!isFlipping && Owner.IsInState(HomingState))
+        {
+            Owner.Velocity *= scale;
         }
     }
+}
 
-    public override void OnTick()
+/// <summary>
+/// Slows down the remote control batarang's camera in co-op to match the batarang itself
+/// (see <see cref="SplitScreenBatarangComponent"/>).
+/// </summary>
+[Script]
+public sealed class SplitScreenBatarangCamera : Script
+{
+    [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Init))]
+    private static void InitRedirect(RBatarangCamera self, Actor projectile)
     {
-        if (!GameState.IsMultiplayer() || Owner.bDeleteMe)
+        if (GameState.IsMultiplayer() && projectile is RBatarangProjectile_Controllable)
         {
-            return;
+            // Init starts the shake and only then sets FlightGameSpeed, to this same value
+            ref var shake = ref self.ScreenShakeSettings;
+            shake.LocFrequency *= self.MinFlightGameSpeed;
+            shake.RotFrequency *= self.MinFlightGameSpeed;
         }
 
-        var loc = Owner.Location;
-        if (_scale >= 1f)
-        {
-            var requested = RemoveSlowMoComponent.RequestedSpeed;
-            if (requested <= 0.01f || requested >= 0.99f)
-            {
-                return;
-            }
+        self.Init(projectile);
+    }
 
-            _scale = requested;
-            _prev = loc;
-            _hasPrev = true;
-            return;
+    [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Tick), State = "Tracking")]
+    private static void TrackingTickRedirect(RBatarangCamera self, float deltaTime)
+    {
+        if (GameState.IsMultiplayer() && self.TrackingBatarang is RBatarangProjectile_Controllable)
+        {
+            deltaTime *= self.FlightGameSpeed;
         }
 
-        if (RemoveSlowMoComponent.RequestedSpeed >= 0.99f)
-        {
-            _scale = 1f;
-            _hasPrev = false;
-            return;
-        }
-
-        StretchControlTimer();
-
-        var step = loc - _prev;
-        if (_hasPrev && step.Length() < MaxStep)
-        {
-            var corrected = _prev + step * _scale;
-            if (!Owner.SetLocation(corrected))
-            {
-                Owner.Location = corrected;
-            }
-            loc = corrected;
-        }
-
-        _prev = loc;
-        _hasPrev = true;
+        self.Tick(deltaTime);
     }
 }
