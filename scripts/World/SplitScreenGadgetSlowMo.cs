@@ -15,7 +15,6 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
 {
     const string HomingState = "Homing";
 
-    bool _stretchedTimer;
     float _velocityScale = 1f;
 
     /// <summary>
@@ -44,13 +43,6 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
 
         var scale = Owner.TrackingCam.FlightGameSpeed;
 
-        // Timers ignore the scaled delta time
-        if (!_stretchedTimer)
-        {
-            _stretchedTimer = true;
-            Owner.SetTimer(Owner.ControlledTime / scale, false, nameof(Owner.HomingFinished));
-        }
-
         // The flip needs both triggers within 0.1 s of world time, which solo slows down too
         var lostTime = deltaTime * (1f - scale);
         Owner.LastBrakeTime += lostTime;
@@ -60,6 +52,16 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
         var isFlipping = Owner.bFlipBatarang || Owner.FlipBatarangTimer > 0f;
 
         Owner.Tick(deltaTime * scale);
+
+        // The engine subtracts the real delta time after Tick
+        Owner.LifeSpan += lostTime;
+
+        // Timers get the real delta time too, and Tick can start new ones
+        var timers = Owner.Timers;
+        for (var i = 0; i < timers.Count; i++)
+        {
+            timers[i] = timers[i] with { TimerTimeDilation = scale };
+        }
 
         // Tick sets Velocity to full speed every time and physics applies it with the real delta time
         if (!isFlipping && Owner.IsInState(HomingState))
