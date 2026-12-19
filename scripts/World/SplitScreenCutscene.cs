@@ -8,8 +8,8 @@ namespace Etkramer.SplitScreen.World;
 // Cutscenes lock every player's controls, but the game only unlocks the player it
 // thinks of as "the" player (P1) afterwards, so P2 can be left frozen. Once P1 is
 // free again, release any other player still locked, and bring them over if the
-// cutscene moved P1 far away. Only players the cutscene also locked are brought over:
-// the slow-motion finish of a fight only locks P1, and P2 can be across the city.
+// cutscene moved P1 far away. Only players the cutscene also locked are brought over,
+// since a scene that only locks P1 can play while P2 is across the city.
 // Solo is untouched.
 [Script]
 public class SplitScreenCutscene : Script
