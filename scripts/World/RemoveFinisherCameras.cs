@@ -58,6 +58,22 @@ public sealed class RemoveFinisherCameras : Script
     }
 
     /// <summary>
+    /// Skips the camera that follows a batarang thrown as the final blow of a fight.
+    /// </summary>
+    /// <remarks>
+    /// The only other caller is the follow camera a player can ask for on an aimed throw, which is
+    /// never a combo batarang. The remote control batarang calls BatarangCamera directly.
+    /// </remarks>
+    [Redirect(typeof(RBatarang), nameof(RBatarang.NewBatarangCam))]
+    private static void NewBatarangCamRedirect(RBatarang self)
+    {
+        if (!GameState.IsMultiplayer() || self.LastProjectile is not { bComboBatarang: true })
+        {
+            self.NewBatarangCam();
+        }
+    }
+
+    /// <summary>
     /// Skips the camera for the last silent takedown in a room.
     /// </summary>
     /// <remarks>
