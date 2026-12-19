@@ -3,14 +3,19 @@ using BmSDK.BmScript;
 
 namespace Etkramer.SplitScreen.World;
 
-// The line launcher tightrope wire assumes there is only one player: each tick it
-// checks whether P1 is on it and removes itself if not. So when P2 flips up onto
-// their own wire it vanishes under them. While a wire made by an extra player ticks,
-// we briefly put that player in P1's slot (same approach as the doors).
-// Solo is untouched.
+/// <summary>
+/// Keeps the line launcher's tightrope in place when an extra player spawns it or walks on it.
+/// </summary>
+/// <remarks>
+/// The wire's Tick only looks at P1 and removes the wire once P1 stands on something else,
+/// so it would vanish under anyone else.
+/// </remarks>
 [Script]
 public class SplitScreenTightrope : Script
 {
+    /// <summary>
+    /// Puts the wire's owner in P1's slot while it ticks, like <see cref="SplitScreenDoors"/> does.
+    /// </summary>
     [Redirect(typeof(RHidePoint_LineLauncherWire), nameof(RHidePoint_LineLauncherWire.Tick))]
     private static void TickRedirect(RHidePoint_LineLauncherWire self, float DeltaTime)
     {
@@ -36,7 +41,10 @@ public class SplitScreenTightrope : Script
         }
     }
 
-    // Each line launcher keeps a reference to the one wire it made
+    /// <summary>
+    /// Finds the player whose line launcher made the wire. A launcher only has one wire at a time.
+    /// </summary>
+    /// <returns>The index in GamePlayers, or -1 if no current player owns the wire.</returns>
     private static int FindOwnerIndex(RHidePoint_LineLauncherWire wire)
     {
         var players = Game.GetEngine().GamePlayers;
