@@ -18,6 +18,28 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
     float _velocityScale = 1f;
 
     /// <summary>
+    /// Slows an actor's running timers, since they get the real delta time.
+    /// Call this after every Tick, which can start new ones.
+    /// </summary>
+    public static void SlowTimers(Actor actor, float scale)
+    {
+        var timers = actor.Timers;
+        for (var i = 0; i < timers.Count; i++)
+        {
+            timers[i] = timers[i] with { TimerTimeDilation = scale };
+        }
+    }
+
+    void SlowVelocity(float scale)
+    {
+        if (_velocityScale == 1f)
+        {
+            Owner.Velocity *= scale;
+            _velocityScale = scale;
+        }
+    }
+
+    /// <summary>
     /// Undoes the slowed velocity, since impacts and the flight after Homing use it.
     /// </summary>
     void RestoreVelocity()
@@ -48,26 +70,23 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
         Owner.LastBrakeTime += lostTime;
         Owner.LastBoostTime += lostTime;
 
-        // The 180 flip already computes its Velocity from the real delta time
-        var isFlipping = Owner.bFlipBatarang || Owner.FlipBatarangTimer > 0f;
+        // The 180 flip computes its Velocity from the real delta time, so Tick leaves it already slowed
+        if (Owner.bFlipBatarang || Owner.FlipBatarangTimer > 0f)
+        {
+            SlowVelocity(scale);
+        }
 
         Owner.Tick(deltaTime * scale);
 
         // The engine subtracts the real delta time after Tick
         Owner.LifeSpan += lostTime;
 
-        // Timers get the real delta time too, and Tick can start new ones
-        var timers = Owner.Timers;
-        for (var i = 0; i < timers.Count; i++)
-        {
-            timers[i] = timers[i] with { TimerTimeDilation = scale };
-        }
+        SlowTimers(Owner, scale);
 
-        // Tick sets Velocity to full speed every time and physics applies it with the real delta time
-        if (!isFlipping && Owner.IsInState(HomingState))
+        // Otherwise Tick sets Velocity to full speed and physics applies it with the real delta time
+        if (Owner.IsInState(HomingState))
         {
-            Owner.Velocity *= scale;
-            _velocityScale = scale;
+            SlowVelocity(scale);
         }
     }
 
@@ -251,45 +270,48 @@ public static class SplitScreenGadgetCameras
     [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Init))]
     static void BatarangCameraInitRedirect(RBatarangCamera self, Actor projectile)
     {
-        if (GameState.IsMultiplayer() && projectile is RBatarangProjectile_Controllable)
+        if (!GameState.IsMultiplayer() || projectile is not RBatarangProjectile_Controllable)
         {
-            // Init starts the shake and sets FlightGameSpeed to this same value
-            ref var shake = ref self.ScreenShakeSettings;
-            shake.LocFrequency *= self.MinFlightGameSpeed;
-            shake.RotFrequency *= self.MinFlightGameSpeed;
+            self.Init(projectile);
+            return;
         }
+
+        // Init starts the shake and sets FlightGameSpeed to this same value
+        var speed = self.MinFlightGameSpeed;
+        ref var shake = ref self.ScreenShakeSettings;
+        shake.LocFrequency *= speed;
+        shake.RotFrequency *= speed;
+        shake.TimeDuration /= speed;
 
         self.Init(projectile);
+
+        // Init also starts the blend from the player and overwrites CameraBlendSpeed
+        if (self.Owner is RPlayerController { PlayerCamera: { } playerCamera })
+        {
+            playerCamera.BlendTimeToGo /= speed;
+            playerCamera.BlendParams.BlendTime /= speed;
+        }
     }
 
+    // Pausing is the shot after a flight, in which the game fades CurrentGameSpeed back to 1
     [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Tick), State = "Tracking")]
+    [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Tick), State = "Pausing")]
     static void BatarangCameraTickRedirect(RBatarangCamera self, float deltaTime)
     {
-        if (GameState.IsMultiplayer() && self.TrackingBatarang is RBatarangProjectile_Controllable)
+        // Init removes SlowDownDuration only for the remote batarang, which can be gone by now
+        if (!GameState.IsMultiplayer() || self.SlowDownDuration > 0f || self.bFinished)
         {
-            deltaTime *= self.FlightGameSpeed;
+            self.Tick(deltaTime);
+            return;
         }
 
-        self.Tick(deltaTime);
-    }
+        var speed = self.CurrentGameSpeed;
+        self.Tick(deltaTime * speed);
 
-    // Solo, the shot after a flight starts in slow motion, which makes it last this much longer
-    [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.BeginState), State = "Pausing")]
-    static void BatarangCameraPauseRedirect(RBatarangCamera self, FName previousStateName)
-    {
-        self.BeginState(previousStateName);
-
-        // Boss hits cut away almost at once on purpose
-        var duration = self
-            .Timers.FirstOrDefault(timer => timer.FuncName == nameof(RBatarangCamera.FinishUp))
-            .Rate;
-        if (
-            GameState.IsMultiplayer()
-            && self.TrackingBatarang is RBatarangProjectile_Controllable
-            && duration >= 1f
-        )
+        // FinishUp ends the slow motion
+        if (!self.bFinished)
         {
-            self.SetTimer(duration + 0.4f, false, nameof(RBatarangCamera.FinishUp));
+            SplitScreenBatarangComponent.SlowTimers(self, speed);
         }
     }
 
