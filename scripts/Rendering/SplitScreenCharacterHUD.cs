@@ -16,7 +16,7 @@ public class SplitScreenCharacterHUD : Script
     [Redirect(typeof(RHudExtensionGadgets), nameof(RHudExtensionGadgets.SetGadgetIconName))]
     private static void SetGadgetIconNameRedirect(RHudExtensionGadgets self, FString name)
     {
-        var iconName = name.ToString();
+        var iconName = name.ToString() ?? "";
         var index = PlayerIndex(self.RPC);
         var acronym = Acronym(index);
         if (
