@@ -1,5 +1,7 @@
+using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.BmScript;
+using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.World;
 
@@ -20,24 +22,21 @@ public class SplitScreenTightrope : Script
     private static void TickRedirect(RHidePoint_LineLauncherWire self, float DeltaTime)
     {
         var players = Game.GetEngine().GamePlayers;
-        var index = FindOwnerIndex(self);
+        var index = FindOwnerIndex(players, self);
         if (index <= 0)
         {
             self.Tick(DeltaTime);
             return;
         }
 
-        var saved = players[0];
-        players[0] = players[index];
-        players[index] = saved;
+        (players[0], players[index]) = (players[index], players[0]);
         try
         {
             self.Tick(DeltaTime);
         }
         finally
         {
-            players[index] = players[0];
-            players[0] = saved;
+            (players[0], players[index]) = (players[index], players[0]);
         }
     }
 
@@ -45,9 +44,8 @@ public class SplitScreenTightrope : Script
     /// Finds the player whose line launcher made the wire. A launcher only has one wire at a time.
     /// </summary>
     /// <returns>The index in GamePlayers, or -1 if no current player owns the wire.</returns>
-    private static int FindOwnerIndex(RHidePoint_LineLauncherWire wire)
+    private static int FindOwnerIndex(TArray<LocalPlayer> players, RHidePoint_LineLauncherWire wire)
     {
-        var players = Game.GetEngine().GamePlayers;
         for (var i = 0; i < players.Count; i++)
         {
             if (
