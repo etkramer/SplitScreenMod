@@ -13,13 +13,25 @@ namespace Etkramer.SplitScreen.World;
 [ScriptComponent(AutoAttach = true)]
 public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProjectile_Controllable>
 {
-    private const string HomingState = "Homing";
+    const string HomingState = "Homing";
 
-    private bool _stretchedTimer;
-    private float _velocityScale = 1f;
+    bool _stretchedTimer;
+    float _velocityScale = 1f;
+
+    /// <summary>
+    /// Undoes the slowed velocity, since impacts and the flight after Homing use it.
+    /// </summary>
+    void RestoreVelocity()
+    {
+        if (_velocityScale < 1f)
+        {
+            Owner.Velocity /= _velocityScale;
+            _velocityScale = 1f;
+        }
+    }
 
     [ComponentRedirect(nameof(RBatarangProjectile_Controllable.Tick), State = HomingState)]
-    private void HomingTick(float deltaTime)
+    void HomingTick(float deltaTime)
     {
         RestoreVelocity();
 
@@ -36,12 +48,7 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
         if (!_stretchedTimer)
         {
             _stretchedTimer = true;
-            Owner.SetTimer(
-                Owner.ControlledTime / scale,
-                false,
-                nameof(Owner.HomingFinished),
-                Owner
-            );
+            Owner.SetTimer(Owner.ControlledTime / scale, false, nameof(Owner.HomingFinished));
         }
 
         // The flip needs both triggers within 0.1 s of world time, which solo slows down too
@@ -63,41 +70,24 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
     }
 
     [ComponentRedirect(nameof(RBatarangProjectile_Controllable.Touch))]
-    private void Touch(
-        Actor other,
-        PrimitiveComponent otherComp,
-        Vector3 hitLocation,
-        Vector3 hitNormal
-    )
+    void Touch(Actor other, PrimitiveComponent otherComp, Vector3 hitLocation, Vector3 hitNormal)
     {
         RestoreVelocity();
         Owner.Touch(other, otherComp, hitLocation, hitNormal);
     }
 
     [ComponentRedirect(nameof(RBatarangProjectile_Controllable.HitWall))]
-    private void HitWall(Vector3 hitNormal, Actor other, PrimitiveComponent wallComp)
+    void HitWall(Vector3 hitNormal, Actor other, PrimitiveComponent wallComp)
     {
         RestoreVelocity();
         Owner.HitWall(hitNormal, other, wallComp);
     }
 
     [ComponentRedirect(nameof(RBatarangProjectile_Controllable.EndState), State = HomingState)]
-    private void HomingEndState(FName nextStateName)
+    void HomingEndState(FName nextStateName)
     {
         RestoreVelocity();
         Owner.EndState(nextStateName);
-    }
-
-    /// <summary>
-    /// Undoes the slowed velocity, since impacts and the flight after Homing use it.
-    /// </summary>
-    private void RestoreVelocity()
-    {
-        if (_velocityScale < 1f)
-        {
-            Owner.Velocity /= _velocityScale;
-            _velocityScale = 1f;
-        }
     }
 }
 
@@ -110,15 +100,15 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
 public sealed class SplitScreenLineLauncherComponent
     : ScriptComponent<RSpecialMoveInstance_LineLauncher>
 {
-    private const string ZipLineState = "ZipLine";
+    const string ZipLineState = "ZipLine";
 
     // Literals in the game's StartAiming and StopAiming
-    private const float SlowDownDuration = 0.25f;
-    private const float SpeedUpDuration = 0.5f;
+    const float SlowDownDuration = 0.25f;
+    const float SpeedUpDuration = 0.5f;
 
-    private bool _wasAiming;
-    private float _transitionTime;
-    private Vector3 _fullVelocity;
+    bool _wasAiming;
+    float _transitionTime;
+    Vector3 _fullVelocity;
 
     /// <summary>
     /// The game speed that solo would have now, applied only to the player's slide.
@@ -130,7 +120,7 @@ public sealed class SplitScreenLineLauncherComponent
         nameof(RSpecialMoveInstance_LineLauncher.UpdateSpecialMove),
         State = ZipLineState
     )]
-    private bool ZipLineUpdateSpecialMove(float deltaTime)
+    bool ZipLineUpdateSpecialMove(float deltaTime)
     {
         RestoreVelocity();
         UpdateSpeedScale(deltaTime);
@@ -172,7 +162,7 @@ public sealed class SplitScreenLineLauncherComponent
 
     // Kicking returns to ZipLine before it calls the update above, and the slide starts at this velocity
     [ComponentRedirect(nameof(RSpecialMoveInstance_LineLauncher.BeginState), State = ZipLineState)]
-    private void ZipLineBeginState(FName previousStateName)
+    void ZipLineBeginState(FName previousStateName)
     {
         RestoreVelocity();
         Owner.BeginState(previousStateName);
@@ -183,7 +173,7 @@ public sealed class SplitScreenLineLauncherComponent
         nameof(RSpecialMoveInstance_LineLauncher.GetHelpPrompt),
         State = ZipLineState
     )]
-    private void ZipLineGetHelpPrompt(RHUDPrompt helpPrompt, bool kismetHelpOn)
+    void ZipLineGetHelpPrompt(RHUDPrompt helpPrompt, bool kismetHelpOn)
     {
         RestoreVelocity();
         Owner.GetHelpPrompt(helpPrompt, kismetHelpOn);
@@ -194,7 +184,7 @@ public sealed class SplitScreenLineLauncherComponent
         nameof(RSpecialMoveInstance_LineLauncher.HandleAction),
         State = ZipLineState
     )]
-    private void ZipLineHandleAction(FName actionName)
+    void ZipLineHandleAction(FName actionName)
     {
         RestoreVelocity();
         Owner.HandleAction(actionName);
@@ -204,7 +194,7 @@ public sealed class SplitScreenLineLauncherComponent
     /// Makes kicks wind up later, since their animation isn't slowed like in solo.
     /// Kicks land at a fixed range, so only the time until then is scaled.
     /// </summary>
-    private float ScaleKickTime(float time)
+    float ScaleKickTime(float time)
     {
         var rangeTime = Owner.MyConfig.KickRange / Owner.CurrentSpeed;
         return Math.Min(time, time * SpeedScale + rangeTime * (1f - SpeedScale));
@@ -213,7 +203,7 @@ public sealed class SplitScreenLineLauncherComponent
     /// <summary>
     /// Undoes the slowed velocity, since kicks and drops use it.
     /// </summary>
-    private void RestoreVelocity()
+    void RestoreVelocity()
     {
         if (SpeedScale < 1f)
         {
@@ -224,7 +214,7 @@ public sealed class SplitScreenLineLauncherComponent
     /// <summary>
     /// Fades like the game's ChangeGameSpeedOverTime.
     /// </summary>
-    private void UpdateSpeedScale(float deltaTime)
+    void UpdateSpeedScale(float deltaTime)
     {
         var isAiming = GameState.IsMultiplayer() && Owner.bAiming;
         if (isAiming != _wasAiming)
@@ -257,7 +247,7 @@ public sealed class SplitScreenLineLauncherComponent
 public static class SplitScreenGadgetCameras
 {
     [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Init))]
-    private static void BatarangCameraInitRedirect(RBatarangCamera self, Actor projectile)
+    static void BatarangCameraInitRedirect(RBatarangCamera self, Actor projectile)
     {
         if (GameState.IsMultiplayer() && projectile is RBatarangProjectile_Controllable)
         {
@@ -271,7 +261,7 @@ public static class SplitScreenGadgetCameras
     }
 
     [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.Tick), State = "Tracking")]
-    private static void BatarangCameraTickRedirect(RBatarangCamera self, float deltaTime)
+    static void BatarangCameraTickRedirect(RBatarangCamera self, float deltaTime)
     {
         if (GameState.IsMultiplayer() && self.TrackingBatarang is RBatarangProjectile_Controllable)
         {
@@ -283,7 +273,7 @@ public static class SplitScreenGadgetCameras
 
     // Solo, the shot after a flight starts in slow motion, which makes it last this much longer
     [Redirect(typeof(RBatarangCamera), nameof(RBatarangCamera.BeginState), State = "Pausing")]
-    private static void BatarangCameraPauseRedirect(RBatarangCamera self, FName previousStateName)
+    static void BatarangCameraPauseRedirect(RBatarangCamera self, FName previousStateName)
     {
         self.BeginState(previousStateName);
 
@@ -303,7 +293,7 @@ public static class SplitScreenGadgetCameras
 
     // The camera trails by a distance that depends on speed, so it would catch up with the slowed player
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.Tick))]
-    private static void PlayerCameraTickRedirect(R3rdPersonCamera self, float deltaTime)
+    static void PlayerCameraTickRedirect(R3rdPersonCamera self, float deltaTime)
     {
         if (
             self.PCOwner?.Pawn is RPawnPlayer
