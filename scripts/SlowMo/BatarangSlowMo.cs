@@ -18,7 +18,7 @@ namespace Etkramer.SplitScreen.SlowMo;
 [ScriptComponent(AutoAttach = true)]
 public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProjectile_Controllable>
 {
-    const string HomingState = "Homing";
+    const string Homing = "Homing";
 
     float _velocityScale = 1f;
 
@@ -67,11 +67,9 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
     /// Runs one tick of the steered flight in slowed time. Homing is the state in which the player
     /// has control; it lasts 10 s of game time, about 33 s of real time.
     /// </summary>
-    [ComponentRedirect(nameof(RBatarangProjectile_Controllable.Tick), State = HomingState)]
+    [ComponentRedirect(nameof(RBatarangProjectile_Controllable.Tick), State = Homing)]
     void HomingTick(float deltaTime)
     {
-        RestoreVelocity();
-
         // Without a camera the game ends the flight in this tick
         if (!GameState.IsMultiplayer() || Owner.TrackingCam is null)
         {
@@ -79,6 +77,7 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
             return;
         }
 
+        RestoreVelocity();
         var scale = Owner.TrackingCam.FlightGameSpeed;
 
         // The flip needs both triggers within 0.1 s of world time, which solo slows down too
@@ -100,7 +99,7 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
         SlowTimers(Owner, scale);
 
         // Otherwise Tick sets Velocity to full speed and physics applies it with the real delta time
-        if (Owner.IsInState(HomingState))
+        if (Owner.IsInState(Homing))
         {
             SlowVelocity(scale);
         }
@@ -131,7 +130,7 @@ public sealed class SplitScreenBatarangComponent : ScriptComponent<RBatarangProj
     /// The batarang flies on at its last velocity once the player loses control. The game only resets
     /// velocities below 500, so a slowed boost would stay slow.
     /// </summary>
-    [ComponentRedirect(nameof(RBatarangProjectile_Controllable.EndState), State = HomingState)]
+    [ComponentRedirect(nameof(RBatarangProjectile_Controllable.EndState), State = Homing)]
     void HomingEndState(FName nextStateName)
     {
         RestoreVelocity();

@@ -1,110 +1,49 @@
 using System.Numerics;
 using BmSDK;
 using BmSDK.BmGame;
-using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.SlowMo;
 
 /// <summary>
 /// Solo, the game slows the whole world while you aim a second line from the line launcher.
-/// <see cref="RemoveSlowMoComponent"/> blocks that in co-op, so this slows down just the
-/// slide of the aiming player by the same amount. Their animations keep playing at normal speed.
+/// <see cref="RemoveSlowMoComponent"/> blocks that in co-op, so this slows down just the slide
+/// and camera of the aiming player by the same amount. Their animations keep playing at normal speed.
 /// </summary>
 [ScriptComponent(AutoAttach = true)]
 public sealed class SplitScreenLineLauncherComponent
     : ScriptComponent<RSpecialMoveInstance_LineLauncher>
 {
-    const string ZipLineState = "ZipLine";
-
-    // Literals in the game's StartAiming and StopAiming
-    const float SlowDownDuration = 0.25f;
-    const float SpeedUpDuration = 0.5f;
-
-    bool _wasAiming;
-    float _transitionTime;
-    Vector3 _fullVelocity;
+    const string ZipLine = "ZipLine";
 
     /// <summary>
-    /// The game speed that solo would have now, applied only to the player's slide.
+    /// How long the game's StartAiming takes to fade into slow motion, in seconds.
     /// </summary>
-    public float SpeedScale { get; private set; } = 1f;
+    const float SlowDownDuration = 0.25f;
 
-    // The other sliding states call this version too
-    [ComponentRedirect(
-        nameof(RSpecialMoveInstance_LineLauncher.UpdateSpecialMove),
-        State = ZipLineState
-    )]
-    bool ZipLineUpdateSpecialMove(float deltaTime)
-    {
-        RestoreVelocity();
-        // Remembered for frames that don't move the player
-        _fullVelocity = Owner.Player.Velocity;
-        UpdateSpeedScale(deltaTime);
-        if (SpeedScale >= 1f)
-        {
-            return Owner.UpdateSpecialMove(deltaTime);
-        }
+    /// <summary>
+    /// How long the game's StopAiming takes to fade back to normal speed, in seconds.
+    /// </summary>
+    const float SpeedUpDuration = 0.5f;
 
-        var player = Owner.Player;
-        var config = Owner.MyConfig;
-        var (kickTime, leftKickTime, rightKickTime) = (
-            config.KickTime,
-            config.LeftKickTime,
-            config.RightKickTime
-        );
-        config.KickTime = ScaleKickTime(kickTime);
-        config.LeftKickTime = ScaleKickTime(leftKickTime);
-        config.RightKickTime = ScaleKickTime(rightKickTime);
+    /// <summary>
+    /// Size of the box that the game's GetKickTarget sweeps ahead, relative to the player's radius.
+    /// </summary>
+    const float KickSweepScale = 2.5f;
 
-        var result = Owner.UpdateSpecialMove(deltaTime * SpeedScale);
+    /// <summary>
+    /// Collision radius of a thug.
+    /// </summary>
+    const float ThugRadius = 10f;
 
-        config.KickTime = kickTime;
-        config.LeftKickTime = leftKickTime;
-        config.RightKickTime = rightKickTime;
+    /// <summary>
+    /// The game speed that solo would have now, applied only to the player's slide and camera.
+    /// </summary>
+    float _speedScale = 1f;
 
-        // The game moves the player by this velocity with the real delta time
-        if (
-            player.CurrentSpecialMove == Owner
-            && player.Anim.MovementOutput.ProceduralMovement.OverrideTranslationVelocityEnabled
-        )
-        {
-            _fullVelocity = player.Velocity;
-            player.Velocity = _fullVelocity * SpeedScale;
-            player.OverrideTranslationVelocity(player.Velocity);
-        }
-
-        return result;
-    }
-
-    // Kicking returns to ZipLine before it calls the update above, and the slide starts at this velocity
-    [ComponentRedirect(nameof(RSpecialMoveInstance_LineLauncher.BeginState), State = ZipLineState)]
-    void ZipLineBeginState(FName previousStateName)
-    {
-        RestoreVelocity();
-        Owner.BeginState(previousStateName);
-    }
-
-    // The tightrope prompt checks for space where this velocity leads
-    [ComponentRedirect(
-        nameof(RSpecialMoveInstance_LineLauncher.GetHelpPrompt),
-        State = ZipLineState
-    )]
-    void ZipLineGetHelpPrompt(RHUDPrompt helpPrompt, bool kismetHelpOn)
-    {
-        RestoreVelocity();
-        Owner.GetHelpPrompt(helpPrompt, kismetHelpOn);
-    }
-
-    // Dropping off or firing again carries the player's velocity over
-    [ComponentRedirect(
-        nameof(RSpecialMoveInstance_LineLauncher.HandleAction),
-        State = ZipLineState
-    )]
-    void ZipLineHandleAction(FName actionName)
-    {
-        RestoreVelocity();
-        Owner.HandleAction(actionName);
-    }
+    /// <summary>
+    /// The velocity that the player would have without the slow motion.
+    /// </summary>
+    Vector3 _fullVelocity;
 
     /// <summary>
     /// Makes kicks wind up later, since their animation isn't slowed like in solo.
@@ -116,10 +55,10 @@ public sealed class SplitScreenLineLauncherComponent
     /// </remarks>
     float ScaleKickTime(float time)
     {
-        // GetKickTarget's box is 2.5 times as wide as the player, and thugs have a radius of 10
-        var touchDistance = Owner.Player.CylinderComponent.CollisionRadius * 2.5f + 10f;
+        var playerRadius = Owner.Player.CylinderComponent.CollisionRadius;
+        var touchDistance = playerRadius * KickSweepScale + ThugRadius;
         var rangeTime = (Owner.MyConfig.KickRange - touchDistance) / Owner.CurrentSpeed;
-        return Math.Clamp(time * SpeedScale + rangeTime * (1f - SpeedScale), 0f, time);
+        return Math.Clamp(float.Lerp(rangeTime, time, _speedScale), 0f, time);
     }
 
     /// <summary>
@@ -127,55 +66,99 @@ public sealed class SplitScreenLineLauncherComponent
     /// </summary>
     void RestoreVelocity()
     {
-        if (SpeedScale < 1f)
+        if (_speedScale < 1f)
         {
             Owner.Player.Velocity = _fullVelocity;
         }
     }
 
     /// <summary>
-    /// Fades like the game's ChangeGameSpeedOverTime.
+    /// Runs one tick of the slide in slowed time. The other sliding states call this version too.
     /// </summary>
-    void UpdateSpeedScale(float deltaTime)
+    [ComponentRedirect(nameof(Owner.UpdateSpecialMove), State = ZipLine)]
+    bool UpdateSpecialMove(float deltaTime)
     {
+        var player = Owner.Player;
+        var config = Owner.MyConfig;
+
+        RestoreVelocity();
+        // Remembered for frames that don't move the player
+        _fullVelocity = player.Velocity;
+
+        // Negative to slow down
         var isAiming = GameState.IsMultiplayer() && Owner.bAiming;
-        if (isAiming != _wasAiming)
+        var fadeDuration = isAiming ? -SlowDownDuration : SpeedUpDuration;
+        var fadeStep = (1f - Owner.SlowMoFactor) * deltaTime / fadeDuration;
+        _speedScale = Math.Clamp(_speedScale + fadeStep, Owner.SlowMoFactor, 1f);
+        if (_speedScale >= 1f)
         {
-            _wasAiming = isAiming;
-            _transitionTime = isAiming ? SlowDownDuration : SpeedUpDuration;
+            return Owner.UpdateSpecialMove(deltaTime);
         }
 
-        if (_transitionTime > 0f)
-        {
-            var target = isAiming ? Owner.SlowMoFactor : 1f;
-            var progress = Math.Min(deltaTime / _transitionTime, 1f);
+        var (kick, left, right) = (config.KickTime, config.LeftKickTime, config.RightKickTime);
+        config.KickTime = ScaleKickTime(kick);
+        config.LeftKickTime = ScaleKickTime(left);
+        config.RightKickTime = ScaleKickTime(right);
 
-            SpeedScale = progress < 1f ? SpeedScale + progress * (target - SpeedScale) : target;
-            _transitionTime -= deltaTime;
-        }
-    }
-}
+        var result = Owner.UpdateSpecialMove(deltaTime * _speedScale);
 
-/// <summary>
-/// Slows down the cameras in co-op to match <see cref="SplitScreenLineLauncherComponent"/>.
-/// </summary>
-public static class SplitScreenLineLauncherCamera
-{
-    // The camera trails by a distance that depends on speed, so it would catch up with the slowed player
-    [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.Tick))]
-    static void PlayerCameraTickRedirect(R3rdPersonCamera self, float deltaTime)
-    {
+        (config.KickTime, config.LeftKickTime, config.RightKickTime) = (kick, left, right);
+
+        // The game moves the player by this velocity with the real delta time
         if (
-            self.PCOwner?.Pawn is RPawnPlayer
-            {
-                CurrentSpecialMove: RSpecialMoveInstance_LineLauncher move
-            }
+            player.CurrentSpecialMove == Owner
+            && player.Anim.MovementOutput.ProceduralMovement.OverrideTranslationVelocityEnabled
         )
         {
-            deltaTime *=
-                move.GetScriptComponent<SplitScreenLineLauncherComponent>()?.SpeedScale ?? 1f;
+            _fullVelocity = player.Velocity;
+            player.Velocity *= _speedScale;
+            player.OverrideTranslationVelocity(player.Velocity);
         }
 
-        self.Tick(deltaTime);
+        return result;
+    }
+
+    /// <summary>
+    /// Restores the full velocity, since the slide starts at it. Kicking returns to this state before
+    /// it calls <see cref="UpdateSpecialMove"/>.
+    /// </summary>
+    [ComponentRedirect(nameof(Owner.BeginState), State = ZipLine)]
+    void BeginState(FName previousStateName)
+    {
+        RestoreVelocity();
+        Owner.BeginState(previousStateName);
+    }
+
+    /// <summary>
+    /// Restores the full velocity, since the tightrope prompt checks for space where it leads.
+    /// </summary>
+    [ComponentRedirect(nameof(Owner.GetHelpPrompt), State = ZipLine)]
+    void GetHelpPrompt(RHUDPrompt helpPrompt, bool kismetHelpOn)
+    {
+        RestoreVelocity();
+        Owner.GetHelpPrompt(helpPrompt, kismetHelpOn);
+    }
+
+    /// <summary>
+    /// Restores the full velocity, since dropping off or firing again carries it over.
+    /// </summary>
+    [ComponentRedirect(nameof(Owner.HandleAction), State = ZipLine)]
+    void HandleAction(FName actionName)
+    {
+        RestoreVelocity();
+        Owner.HandleAction(actionName);
+    }
+
+    /// <summary>
+    /// Slows the camera along with the player. It trails by a distance that depends on speed, so it
+    /// would catch up otherwise.
+    /// </summary>
+    [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.Tick))]
+    static void CameraTickRedirect(R3rdPersonCamera self, float deltaTime)
+    {
+        var player = self.PCOwner?.Pawn as RPawnPlayer;
+        var move = player?.CurrentSpecialMove as RSpecialMoveInstance_LineLauncher;
+        var component = move?.GetScriptComponent<SplitScreenLineLauncherComponent>();
+        self.Tick(deltaTime * (component?._speedScale ?? 1f));
     }
 }
