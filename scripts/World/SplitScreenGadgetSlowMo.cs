@@ -171,6 +171,8 @@ public sealed class SplitScreenLineLauncherComponent
     bool ZipLineUpdateSpecialMove(float deltaTime)
     {
         RestoreVelocity();
+        // Remembered for frames that don't move the player
+        _fullVelocity = Owner.Player.Velocity;
         UpdateSpeedScale(deltaTime);
         if (SpeedScale >= 1f)
         {
@@ -242,10 +244,16 @@ public sealed class SplitScreenLineLauncherComponent
     /// Makes kicks wind up later, since their animation isn't slowed like in solo.
     /// Kicks land at a fixed range, so only the time until then is scaled.
     /// </summary>
+    /// <remarks>
+    /// The game measures the kick time until a box around the player touches the thug, so the
+    /// range has to be measured from there too.
+    /// </remarks>
     float ScaleKickTime(float time)
     {
-        var rangeTime = Owner.MyConfig.KickRange / Owner.CurrentSpeed;
-        return Math.Min(time, time * SpeedScale + rangeTime * (1f - SpeedScale));
+        // GetKickTarget's box is 2.5 times as wide as the player, and thugs have a radius of 10
+        var touchDistance = Owner.Player.CylinderComponent.CollisionRadius * 2.5f + 10f;
+        var rangeTime = (Owner.MyConfig.KickRange - touchDistance) / Owner.CurrentSpeed;
+        return Math.Clamp(time * SpeedScale + rangeTime * (1f - SpeedScale), 0f, time);
     }
 
     /// <summary>
@@ -275,12 +283,6 @@ public sealed class SplitScreenLineLauncherComponent
         {
             var target = isAiming ? Owner.SlowMoFactor : 1f;
             var progress = Math.Min(deltaTime / _transitionTime, 1f);
-
-            // Remembered for frames that don't move the player
-            if (SpeedScale >= 1f)
-            {
-                _fullVelocity = Owner.Player.Velocity;
-            }
 
             SpeedScale = progress < 1f ? SpeedScale + progress * (target - SpeedScale) : target;
             _transitionTime -= deltaTime;
@@ -363,10 +365,8 @@ public static class SplitScreenGadgetCameras
             }
         )
         {
-            var slide = move
-                .ScriptComponents.OfType<SplitScreenLineLauncherComponent>()
-                .FirstOrDefault();
-            deltaTime *= slide?.SpeedScale ?? 1f;
+            deltaTime *=
+                move.GetScriptComponent<SplitScreenLineLauncherComponent>()?.SpeedScale ?? 1f;
         }
 
         self.Tick(deltaTime);
