@@ -5,144 +5,53 @@ using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.World;
 
-// The line launcher tightrope wire assumes there is only one player: it checks
-// whether P1 is on it and removes itself if not. So when P2 flips up onto their
-// own wire it vanishes under them. While a wire made by an extra player runs its
-// checks, we briefly put that player in P1's slot (same approach as the doors).
-// Solo is untouched.
+/// <summary>
+/// Keeps the line launcher's tightrope in place when an extra player spawns it or walks on it.
+/// </summary>
+/// <remarks>
+/// The wire's Tick only looks at P1 and removes the wire once P1 stands on something else,
+/// so it would vanish under anyone else.
+/// </remarks>
 [Script]
 public class SplitScreenTightrope : Script
 {
-    // Wire path name -> pawn that fired it
-    static readonly Dictionary<string, Pawn> s_wireOwners = [];
-    static readonly HashSet<string> s_logged = [];
-
-    [Redirect(
-        typeof(RSpecialMoveInstance_LineLauncher),
-        nameof(RSpecialMoveInstance_LineLauncher.SpawnLineLancherWire),
-        AllowSubtypes = true
-    )]
-    private static void SpawnLineLancherWireRedirect(RSpecialMoveInstance_LineLauncher self)
-    {
-        if (!GameState.IsMultiplayer())
-        {
-            self.SpawnLineLancherWire();
-            return;
-        }
-
-        var known = Game.FindObjects<RHidePoint_LineLauncherWire>()
-            .Select(w => w.GetPathName(null!))
-            .ToHashSet();
-
-        self.SpawnLineLancherWire();
-
-        var pawn = self.Player;
-        if (pawn == null)
-        {
-            return;
-        }
-
-        foreach (var wire in Game.FindObjects<RHidePoint_LineLauncherWire>())
-        {
-            var path = wire.GetPathName(null!);
-            if (!path.Contains("Default__") && !known.Contains(path))
-            {
-                s_wireOwners[path] = pawn;
-                Debug.Log($"SplitScreenTightrope: {path} fired by P{FindPawnIndex(pawn) + 1}");
-            }
-        }
-    }
-
+    /// <summary>
+    /// Puts the wire's owner in P1's slot while it ticks, like <see cref="SplitScreenDoors"/> does.
+    /// </summary>
     [Redirect(typeof(RHidePoint_LineLauncherWire), nameof(RHidePoint_LineLauncherWire.Tick))]
-    private static void TickRedirect(RHidePoint_LineLauncherWire self, float DeltaTime) =>
-        AsWireOwner(self, "Tick", () => self.Tick(DeltaTime));
-
-    [Redirect(typeof(RHidePoint_LineLauncherWire), nameof(RHidePoint_LineLauncherWire.BMLeft))]
-    private static void BMLeftRedirect(RHidePoint_LineLauncherWire self) =>
-        AsWireOwner(self, "BMLeft", self.BMLeft);
-
-    [Redirect(
-        typeof(RHidePoint_LineLauncherWire),
-        nameof(RHidePoint_LineLauncherWire.DestroyLLWire)
-    )]
-    private static void DestroyLLWireRedirect(RHidePoint_LineLauncherWire self) =>
-        AsWireOwner(self, "DestroyLLWire", self.DestroyLLWire);
-
-    [Redirect(typeof(RHidePoint_LineLauncherWire), nameof(RHidePoint_LineLauncherWire.Destroyed))]
-    private static void DestroyedRedirect(RHidePoint_LineLauncherWire self)
+    private static void TickRedirect(RHidePoint_LineLauncherWire self, float DeltaTime)
     {
-        if (GameState.IsMultiplayer())
+        var players = Game.GetEngine().GamePlayers;
+        var index = FindOwnerIndex(players, self);
+        if (index <= 0)
         {
-            var path = self.GetPathName(null!);
-            Debug.Log($"SplitScreenTightrope: {path} destroyed");
-            s_wireOwners.Remove(path);
-            s_logged.RemoveWhere(k => k.StartsWith(path));
-        }
-
-        self.Destroyed();
-    }
-
-    private static void AsWireOwner(RHidePoint_LineLauncherWire self, string fn, Action original)
-    {
-        if (!GameState.IsMultiplayer())
-        {
-            original();
+            self.Tick(DeltaTime);
             return;
         }
 
-        var engine = Game.GetEngine();
-        var path = self.GetPathName(null!);
-        var index = s_wireOwners.TryGetValue(path, out var pawn) ? FindPawnIndex(pawn) : FindWalkerIndex(path);
-
-        if (fn != "Tick" && s_logged.Add($"{path}:{fn}"))
-        {
-            Debug.Log($"SplitScreenTightrope: {fn} on {path} (owner P{index + 1})");
-        }
-
-        if (index <= 0 || index >= engine.GamePlayers.Count)
-        {
-            original();
-            return;
-        }
-
-        var saved = engine.GamePlayers[0];
-        engine.GamePlayers[0] = engine.GamePlayers[index];
-        engine.GamePlayers[index] = saved;
+        (players[0], players[index]) = (players[index], players[0]);
         try
         {
-            original();
+            self.Tick(DeltaTime);
         }
         finally
         {
-            engine.GamePlayers[index] = engine.GamePlayers[0];
-            engine.GamePlayers[0] = saved;
+            (players[0], players[index]) = (players[index], players[0]);
         }
     }
 
-    // Fallback for wires we didn't see spawn: whoever was last on it
-    private static int FindWalkerIndex(string wirePath)
+    /// <summary>
+    /// Finds the player whose line launcher made the wire. A launcher only has one wire at a time.
+    /// </summary>
+    /// <returns>The index in GamePlayers, or -1 if no current player owns the wire.</returns>
+    private static int FindOwnerIndex(TArray<LocalPlayer> players, RHidePoint_LineLauncherWire wire)
     {
-        var players = Game.GetEngine().GamePlayers;
         for (var i = 0; i < players.Count; i++)
         {
             if (
                 players[i]?.Actor?.Pawn is RPawnPlayer player
-                && player.LastWirePoint != null
-                && player.LastWirePoint.GetPathName(null!) == wirePath
+                && player.LineLauncher?.LineLauncherWire == wire
             )
-            {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private static int FindPawnIndex(Pawn pawn)
-    {
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 0; i < players.Count; i++)
-        {
-            if (ReferenceEquals(players[i]?.Actor?.Pawn, pawn))
             {
                 return i;
             }
