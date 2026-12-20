@@ -20,9 +20,6 @@ public sealed class SplitScreenLineLauncherComponent
     const float SlowDownDuration = 0.25f;
     const float SpeedUpDuration = 0.5f;
 
-    // Default of the game's SlowMoFactor
-    const float AimingSpeed = 0.2f;
-
     bool _wasAiming;
     float _transitionTime;
     Vector3 _fullVelocity;
@@ -110,40 +107,6 @@ public sealed class SplitScreenLineLauncherComponent
     }
 
     /// <summary>
-    /// Hands the slow motion over to <see cref="FadeOut"/> when the player leaves the line.
-    /// Not for takedowns, since the victim isn't slowed.
-    /// </summary>
-    [ComponentRedirect(nameof(RSpecialMoveInstance_LineLauncher.TurnOffRopes))]
-    void TurnOffRopes()
-    {
-        if (SpeedScale < 1f && !Owner.bTakedownMode)
-        {
-            RestoreVelocity();
-            Owner.Player.Anim.GlobalTimeScale = SpeedScale;
-        }
-
-        Owner.TurnOffRopes();
-    }
-
-    /// <summary>
-    /// Fades out the slow motion after the player left the line while aiming. Unlike during the slide,
-    /// this also slows their animations, since falling and firing the line are moved by them.
-    /// </summary>
-    public static void FadeOut(RPawnPlayer player, float deltaTime)
-    {
-        if (player.Anim.GlobalTimeScale < 1f)
-        {
-            // Literal in the game's StopSloMoFromFlip, after firing a second line
-            var duration =
-                player.CurrentSpecialMove is RSpecialMoveInstance_LineLauncher
-                    ? 1.3f
-                    : SpeedUpDuration;
-            var step = (1f - AimingSpeed) * deltaTime / duration;
-            player.Anim.GlobalTimeScale = Math.Min(player.Anim.GlobalTimeScale + step, 1f);
-        }
-    }
-
-    /// <summary>
     /// Makes kicks wind up later, since their animation isn't slowed like in solo.
     /// Kicks land at a fixed range, so only the time until then is scaled.
     /// </summary>
@@ -194,8 +157,7 @@ public sealed class SplitScreenLineLauncherComponent
 }
 
 /// <summary>
-/// Slows down the cameras in co-op to match <see cref="SplitScreenLineLauncherComponent"/>
-/// and keeps its fade running after the player left the line.
+/// Slows down the cameras in co-op to match <see cref="SplitScreenLineLauncherComponent"/>.
 /// </summary>
 public static class SplitScreenLineLauncherCamera
 {
@@ -203,53 +165,17 @@ public static class SplitScreenLineLauncherCamera
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.Tick))]
     static void PlayerCameraTickRedirect(R3rdPersonCamera self, float deltaTime)
     {
-        if (self.PCOwner?.Pawn is RPawnPlayer { Anim: { } anim } player)
-        {
-            // OnTick can run twice per frame, so the fade runs here
-            SplitScreenLineLauncherComponent.FadeOut(player, deltaTime);
-            deltaTime *= anim.GlobalTimeScale;
-
-            if (player.CurrentSpecialMove is RSpecialMoveInstance_LineLauncher move)
+        if (
+            self.PCOwner?.Pawn is RPawnPlayer
             {
-                deltaTime *=
-                    move.GetScriptComponent<SplitScreenLineLauncherComponent>()?.SpeedScale ?? 1f;
+                CurrentSpecialMove: RSpecialMoveInstance_LineLauncher move
             }
+        )
+        {
+            deltaTime *=
+                move.GetScriptComponent<SplitScreenLineLauncherComponent>()?.SpeedScale ?? 1f;
         }
 
         self.Tick(deltaTime);
     }
-
-    // Firing a second line plays a camera animation that has to stay in sync with the player's
-    [Redirect(typeof(RInGameCinematicCam), nameof(RInGameCinematicCam.Tick), State = "Playing")]
-    static void CinematicCameraTickRedirect(RInGameCinematicCam self, float deltaTime) =>
-        self.Tick(deltaTime * GetFadeSpeed(self.Owner as RPlayerController));
-
-    // Blends between cameras
-    [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
-    static void PlayerCameraUpdateRedirect(R3rdPersonCamera self, float deltaTime) =>
-        self.UpdateCamera(deltaTime * GetFadeSpeed(self.PCOwner));
-
-    // The game resets the time scale here, which would end the fade on the way into a fall or on landing
-    [Redirect(
-        typeof(RPlayerController),
-        nameof(RPlayerController.EndState),
-        State = "BatmanWalkingBase"
-    )]
-    static void WalkingEndStateRedirect(RPlayerController self, FName nextStateName)
-    {
-        var anim = (self.Pawn as RPawnPlayer)?.Anim;
-        var speed = GetFadeSpeed(self);
-        self.EndState(nextStateName);
-
-        if (anim != null)
-        {
-            anim.GlobalTimeScale = speed;
-        }
-    }
-
-    /// <summary>
-    /// Gets the player's speed during <see cref="SplitScreenLineLauncherComponent.FadeOut"/>, otherwise 1.
-    /// </summary>
-    static float GetFadeSpeed(Controller? controller) =>
-        (controller?.Pawn as RPawnPlayer)?.Anim?.GlobalTimeScale ?? 1f;
 }
