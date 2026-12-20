@@ -107,6 +107,24 @@ public sealed class SplitScreenPredator : Script
     }
 
     /// <summary>
+    /// Keeps a disarmed thug's target on the player he punches. Starting the punch resets it to the
+    /// first registered player, and the game cancels the punch if he can't reach that one.
+    /// </summary>
+    [Redirect(typeof(RBMAIAction_Punch), nameof(RBMAIAction_Punch.OnActivate))]
+    private static void PunchOnActivateRedirect(RBMAIAction_Punch self)
+    {
+        self.OnActivate();
+
+        if (
+            GameState.IsMultiplayer()
+            && self.CombatMove_Punch is { Target: RPawnPlayerCombat target, Villain: { } villain }
+        )
+        {
+            villain.SetTargetPlayer(target);
+        }
+    }
+
+    /// <summary>
     /// Intercepts RBMRoomAIState.GameInfoTick to inject extra-player alerts before
     /// ProcessSpottableAlerts runs, and to handle detection events for those players
     /// afterward.
