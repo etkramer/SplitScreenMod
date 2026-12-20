@@ -25,6 +25,12 @@ public class SplitScreenDeathGuard : Script
             return self.Died(killer, damageType, hitLocation);
         }
 
+        if (s_leaving is not null && ReferenceEquals(self.Controller, s_leaving))
+        {
+            Debug.Log($"SplitScreenDeathGuard: P{index + 1} is leaving, no game over");
+            return self.Died(killer, damageType, hitLocation);
+        }
+
         var cause = damageType?.Name.ToString() ?? "none";
         var reason = index > 0 ? RescueReason(self, cause) : null;
         Debug.Log(
@@ -67,6 +73,24 @@ public class SplitScreenDeathGuard : Script
         return self.Died(killer, damageType, hitLocation);
     }
 
+    // A player leaving (removed or quitting) has their controller destroyed, which kills
+    // their pawn with DmgType_Suicided; that death must not end the game for the others
+    private static PlayerController? s_leaving;
+
+    [Redirect(typeof(PlayerController), nameof(PlayerController.CleanupPawn), AllowSubtypes = true)]
+    private static void CleanupPawnRedirect(PlayerController self)
+    {
+        s_leaving = self;
+        try
+        {
+            self.CleanupPawn();
+        }
+        finally
+        {
+            s_leaving = null;
+        }
+    }
+
     // If P1's dead state doesn't start a game over in time, P1's pawn dies instead (the
     // old way), so an extra player's death can never leave everyone stuck
     private const long GameOverTimeoutMs = 10_000;
@@ -76,9 +100,23 @@ public class SplitScreenDeathGuard : Script
     private static Class? s_gameOverDamageType;
     private static long s_gameOverDeadline;
 
+    // Pawns kept from the last world are freed with it
+    public override void OnEnterGame()
+    {
+        base.OnEnterGame();
+        s_gameOverPawn = null;
+        Array.Clear(s_previousPawn);
+    }
+
     public override void OnTick()
     {
         base.OnTick();
+
+        // Left co-op before the deadline: the pawn may already be gone
+        if (!GameState.IsMultiplayer())
+        {
+            s_gameOverPawn = null;
+        }
 
         if (s_gameOverPawn == null || Environment.TickCount64 < s_gameOverDeadline)
         {
