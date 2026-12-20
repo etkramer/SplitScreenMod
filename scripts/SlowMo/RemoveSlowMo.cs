@@ -1,6 +1,6 @@
 ﻿using BmSDK.BmGame;
 
-namespace Etkramer.SplitScreen.World;
+namespace Etkramer.SplitScreen.SlowMo;
 
 [ScriptComponent(AutoAttach = true)]
 public sealed class RemoveSlowMoComponent : ScriptComponent<RGameInfo>

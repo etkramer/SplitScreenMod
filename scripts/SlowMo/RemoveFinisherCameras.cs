@@ -3,7 +3,7 @@ using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
 
-namespace Etkramer.SplitScreen.World;
+namespace Etkramer.SplitScreen.SlowMo;
 
 /// <summary>
 /// Keeps the normal camera during finishers in co-op. Their cameras are made for slow motion, which
