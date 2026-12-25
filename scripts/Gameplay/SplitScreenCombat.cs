@@ -12,24 +12,6 @@ public sealed class SplitScreenCombat : Script
     private const float CurrentTargetBonus = 1500.0f;
     private const float DistanceScoreScale = 0.01f;
 
-    private static bool IsSpotableRegistered(RBMRoomAIState roomState, RPawnPlayer pawn)
-    {
-        if (roomState == null || pawn == null)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < roomState.SpotableList.Count; i++)
-        {
-            if (roomState.SpotableList[i] == pawn)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool IsSplitScreenActive()
     {
         return Game.GetEngine()?.GamePlayers.Count >= 2;
@@ -377,53 +359,6 @@ public sealed class SplitScreenCombat : Script
         }
     }
 
-    private static void EnsureSplitScreenRoomSetup(RGameInfo gameInfo)
-    {
-        var gri = Game.GetGameRI();
-        var localPlayers = GetLocalPlayers();
-        if (localPlayers.Count < 2)
-        {
-            return;
-        }
-
-        for (var p = 1; p < localPlayers.Count; p++)
-        {
-            var player = localPlayers[p];
-            var predVolume = gameInfo.FindPredatorVolumeFor(player);
-            var roomState = predVolume?.RoomAIState;
-            if (roomState == null)
-            {
-                continue;
-            }
-
-            // P2 can be spawned directly inside the room volume, which skips the
-            // Touch handler that normally registers the player as a spotable target.
-            if (!IsSpotableRegistered(roomState, player))
-            {
-                roomState.RegisterSpotable(player);
-            }
-
-            var attackCoordinator = roomState.CoordinatorParent?.AttackCoordinator;
-            if (attackCoordinator != null)
-            {
-                player.V2AttackCoord = attackCoordinator;
-                player.PlayerIndex = p;
-            }
-
-            var playerLevelVolume = gameInfo.GetLevelVolumeFor(predVolume);
-            if (
-                player.Controller is RPlayerController playerController
-                && (
-                    gri?.IsOverworldGameplay() == true
-                    || gri?.CurrentLevelVolume == playerLevelVolume
-                )
-            )
-            {
-                playerController.SetDetectiveModeJammed(roomState.ActiveJammerCount > 0, true);
-            }
-        }
-    }
-
     private static void HandlePlayerNoiseForController(
         RBMAIController? controller,
         RPawnPlayer noiseMaker,
@@ -448,7 +383,6 @@ public sealed class SplitScreenCombat : Script
         if (IsSplitScreenActive())
         {
             EnsureSplitScreenGameRIPlayers();
-            EnsureSplitScreenRoomSetup(self);
             EnsureSplitScreenPlayerAlerts(self);
         }
 

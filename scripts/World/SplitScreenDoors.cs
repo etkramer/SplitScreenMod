@@ -14,10 +14,13 @@ namespace Etkramer.SplitScreen.World;
 [Script]
 public class SplitScreenDoors : Script
 {
-    private static readonly Dictionary<
-        RLevelTransitionDoorBase,
-        RPlayerController
-    > InteractingByDoor = [];
+    /// <summary>
+    /// Who opened each door that is still waiting for the level behind it to load.
+    /// </summary>
+    private static readonly Dictionary<RLevelTransitionDoorBase, RPlayerController> s_openers = [];
+
+    // Doors kept from the last world are freed with it
+    public override void OnEnterGame() => s_openers.Clear();
 
     [Redirect(
         typeof(RLevelTransitionDoorBase),
@@ -27,75 +30,92 @@ public class SplitScreenDoors : Script
     private static void InteractRedirect(RLevelTransitionDoorBase self, RPlayerController PC)
     {
         var engine = Game.GetEngine();
-        if (self is BmSDK.BmScript.RLevelTransitionDoor && engine.GamePlayers[0]?.Actor is RPlayerController { Pawn: not null } p1)
+        if (
+            self is BmSDK.BmScript.RLevelTransitionDoor
+            && engine.GamePlayers[0]?.Actor is RPlayerController { Pawn: not null } p1
+        )
         {
             PC = p1;
         }
 
-        InteractingByDoor[self] = PC;
+        RunAsPlayer(PC, () => self.Interact(PC));
 
-        var pcIndex = FindPlayerIndex(engine, PC);
-        var saved = engine.GamePlayers[0];
-        if (pcIndex > 0)
+        if (self.IsInState("WaitingForLoad"))
         {
-            engine.GamePlayers[0] = engine.GamePlayers[pcIndex];
-            engine.GamePlayers[pcIndex] = saved;
-        }
-
-        try
-        {
-            self.Interact(PC);
-        }
-        finally
-        {
-            if (pcIndex > 0)
-            {
-                engine.GamePlayers[pcIndex] = engine.GamePlayers[0];
-                engine.GamePlayers[0] = saved;
-            }
-
-            InteractingByDoor.Remove(self);
+            s_openers[self] = PC;
         }
     }
 
+    /// <summary>
+    /// Opens the door as the player who used it. If the level behind it was still loading, this runs
+    /// long after Interact, and the game would play the animation on P1.
+    /// </summary>
     [Redirect(
         typeof(RLevelTransitionDoorBase),
-        nameof(RLevelTransitionDoorBase.TriggerPlayerAnim),
-        AllowSubtypes = true
+        nameof(RLevelTransitionDoorBase.BeginState),
+        State = "Entering"
     )]
-    private static void TriggerPlayerAnimRedirect(
+    private static void EnteringBeginStateRedirect(
         RLevelTransitionDoorBase self,
-        RSpecialMoveConfig SpecialMove,
-        RPawnPlayer.EnvironmentAnimationDirection AnimDir,
-        SkeletalMeshComponent SyncSkelMeshComp,
-        FName SyncSkelMeshAnim
+        FName previousStateName
     )
     {
-        if (!InteractingByDoor.TryGetValue(self, out var pc) || pc == null)
+        if (s_openers.Remove(self, out var opener))
         {
-            self.TriggerPlayerAnim(SpecialMove, AnimDir, SyncSkelMeshComp, SyncSkelMeshAnim);
-            return;
+            RunAsPlayer(opener, () => self.BeginState(previousStateName));
         }
+        else
+        {
+            self.BeginState(previousStateName);
+        }
+    }
 
+    /// <summary>
+    /// Clears the flags that opening a door sets on the player. The game clears them on P1 only,
+    /// and while bOpeningDoor is set, no enemy can attack the player.
+    /// </summary>
+    [Redirect(
+        typeof(RLevelTransitionDoorBase),
+        nameof(RLevelTransitionDoorBase.EndState),
+        State = "Entering"
+    )]
+    private static void EnteringEndStateRedirect(RLevelTransitionDoorBase self, FName nextStateName)
+    {
+        self.EndState(nextStateName);
+
+        var players = Game.GetEngine().GamePlayers;
+        for (var i = 1; i < players.Count; i++)
+        {
+            if (players[i]?.Actor is RPlayerController { bOpeningDoor: true } pc)
+            {
+                pc.bOpeningDoor = false;
+                pc.SetInvisibleToHelicopters(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the action with the player in P1's slot, which is where the game looks up "the" player.
+    /// </summary>
+    private static void RunAsPlayer(RPlayerController pc, Action action)
+    {
         var engine = Game.GetEngine();
-        var pcIndex = FindPlayerIndex(engine, pc);
-        if (pcIndex <= 0)
+        var players = engine.GamePlayers;
+        var index = FindPlayerIndex(engine, pc);
+        if (index <= 0)
         {
-            self.TriggerPlayerAnim(SpecialMove, AnimDir, SyncSkelMeshComp, SyncSkelMeshAnim);
+            action();
             return;
         }
 
-        var saved = engine.GamePlayers[0];
-        engine.GamePlayers[0] = engine.GamePlayers[pcIndex];
-        engine.GamePlayers[pcIndex] = saved;
+        (players[0], players[index]) = (players[index], players[0]);
         try
         {
-            self.TriggerPlayerAnim(SpecialMove, AnimDir, SyncSkelMeshComp, SyncSkelMeshAnim);
+            action();
         }
         finally
         {
-            engine.GamePlayers[pcIndex] = engine.GamePlayers[0];
-            engine.GamePlayers[0] = saved;
+            (players[0], players[index]) = (players[index], players[0]);
         }
     }
 
