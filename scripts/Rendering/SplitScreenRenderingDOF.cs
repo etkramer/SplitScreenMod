@@ -169,7 +169,7 @@ public sealed class SplitScreenRenderingDOF : Script
 
     public override void OnTick()
     {
-        // Bloom and DOF produce split-screen artifacts. Volume overrides kill
+        // DOF produces split-screen artifacts. Volume overrides kill
         // the baseline pipeline; per-camera RDOFManager overrides suppress the
         // zoom/gadget DOF paths which bypass volume settings.
         var engine = Game.GetEngine();
@@ -183,9 +183,6 @@ public sealed class SplitScreenRenderingDOF : Script
             )
             {
                 var settings = v.Settings;
-
-                settings.bOverride_Bloom_Scale = true;
-                settings.Bloom_Scale = 0f;
 
                 settings.bOverride_EnableDOF = true;
                 settings.bEnableDOF = false;
