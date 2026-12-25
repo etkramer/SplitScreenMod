@@ -13,8 +13,16 @@ public sealed class SplitScreenRenderingDOF : Script
         epic: 0x5A1DE0,
         steam: 0x59FFA0
     );
-    public static readonly IntPtr RockDOFBlurOffset = GameBuild.Offset(epic: 0x5A2DE0, steam: 0x5A0FA0);
-    private const int RockOnBloomClearBranchOffset = 0x110BF1;
+    public static readonly IntPtr RockDOFBlurOffset = GameBuild.Offset(
+        epic: 0x5A2DE0,
+        steam: 0x5A0FA0
+    );
+
+    // Branch in RockOnBloomGatherPass that skips clearing the shared bloom buffer
+    private static readonly IntPtr RockOnBloomClearBranchOffset = GameBuild.Offset(
+        epic: 0x110BF1,
+        steam: 0x111431
+    );
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void RockGaussianBlurDelegate(
@@ -63,11 +71,6 @@ public sealed class SplitScreenRenderingDOF : Script
 
     public override void Main()
     {
-        // RockOnBloomClearBranchOffset is still Epic-only and
-        // unconfirmed for Steam; PatchInstruction's own byte-check guard
-        // means it safely no-ops there instead of corrupting the wrong
-        // bytes, so it's left unguarded here rather than build-gated.
-		// With these being said, the game plays in a stable condition than it was
         PatchRockOnBloomClear();
 
         _gaussianBlurOriginal = DetourUtil.NewDetour<RockGaussianBlurDelegate>(
@@ -96,7 +99,7 @@ public sealed class SplitScreenRenderingDOF : Script
     }
 
     private static unsafe void PatchInstruction(
-        int offset,
+        IntPtr offset,
         byte expected0,
         byte expected1,
         byte replacement0,
