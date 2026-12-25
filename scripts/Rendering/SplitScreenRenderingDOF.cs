@@ -83,45 +83,18 @@ public sealed class SplitScreenRenderingDOF : Script
 
     private static unsafe void PatchRockOnBloomClear()
     {
-        PatchInstruction(
-            RockOnBloomClearBranchOffset,
-            expected0: 0x74,
-            expected1: 0x20,
-            replacement0: 0x90,
-            replacement1: 0x90,
-            "RockOn bloom clear patch"
-        );
-    }
-
-    private static unsafe void PatchInstruction(
-        IntPtr offset,
-        byte expected0,
-        byte expected1,
-        byte replacement0,
-        byte replacement1,
-        string label
-    )
-    {
         var baseAddr = Process.GetCurrentProcess().MainModule!.BaseAddress;
-        var patchAddr = (byte*)(baseAddr + offset);
-
-        if (patchAddr[0] != expected0 || patchAddr[1] != expected1)
-        {
-            Debug.LogWarning(
-                $"{label}: unexpected bytes at patch site "
-                    + $"({patchAddr[0]:X2} {patchAddr[1]:X2}), skipping"
-            );
-            return;
-        }
+        var patchAddr = (byte*)(baseAddr + RockOnBloomClearBranchOffset);
 
         if (!PInvoke.VirtualProtect((IntPtr)patchAddr, 2, 0x40, out var oldProtect))
         {
-            Debug.LogWarning($"{label}: VirtualProtect failed");
+            Debug.LogWarning("RockOn bloom clear patch: VirtualProtect failed");
             return;
         }
 
-        patchAddr[0] = replacement0;
-        patchAddr[1] = replacement1;
+        // Replace the 2-byte jz with nops
+        patchAddr[0] = 0x90;
+        patchAddr[1] = 0x90;
 
         PInvoke.VirtualProtect((IntPtr)patchAddr, 2, oldProtect, out _);
     }
