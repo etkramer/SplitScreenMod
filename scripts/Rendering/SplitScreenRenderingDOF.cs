@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
+using BmSDK;
 using BmSDK.BmGame;
 using Etkramer.SplitScreen.Native;
 using Process = System.Diagnostics.Process;
@@ -27,43 +29,36 @@ public sealed class SplitScreenRenderingDOF : Script
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void RockGaussianBlurDelegate(
         IntPtr view,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH,
-        int p12,
-        int p13,
-        int p14,
-        int p15,
-        int p16,
-        int p17
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax,
+        float bloomThreshold,
+        float bloomScale,
+        GameObject.FLinearColor bloomTint
     );
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void RockDOFBlurDelegate(
         IntPtr view,
-        int flag,
-        int dofEnabled,
-        int motionBlurEnabled,
-        int sizeX,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH
+        int clearBuffer,
+        int dofActive,
+        int motionBlurActive,
+        float viewSizeX,
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax
     );
 
     private static RockGaussianBlurDelegate? _gaussianBlurOriginal;
@@ -133,83 +128,69 @@ public sealed class SplitScreenRenderingDOF : Script
 
     private static void GaussianBlurDetour(
         IntPtr view,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH,
-        int p12,
-        int p13,
-        int p14,
-        int p15,
-        int p16,
-        int p17
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax,
+        float bloomThreshold,
+        float bloomScale,
+        GameObject.FLinearColor bloomTint
     )
     {
         _gaussianBlurOriginal!.Invoke(
             view,
             0,
             0,
-            w,
-            h,
+            downsampledSizeX,
+            downsampledSizeY,
+            kernelRadius,
+            kernelScale,
+            filterColorIndex,
+            sampleMaskMin,
+            sampleMaskMax,
+            bloomThreshold,
             bloomScale,
-            oneF,
-            one,
-            uvX,
-            uvY,
-            uvW,
-            uvH,
-            p12,
-            p13,
-            p14,
-            p15,
-            p16,
-            p17
+            bloomTint
         );
     }
 
     private static void DOFBlurDetour(
         IntPtr view,
-        int flag,
-        int dofEnabled,
-        int motionBlurEnabled,
-        int sizeX,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH
+        int clearBuffer,
+        int dofActive,
+        int motionBlurActive,
+        float viewSizeX,
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax
     )
     {
         _dofBlurOriginal!.Invoke(
             view,
-            flag,
-            dofEnabled,
-            motionBlurEnabled,
-            sizeX,
+            clearBuffer,
+            dofActive,
+            motionBlurActive,
+            viewSizeX,
             0,
             0,
-            w,
-            h,
-            bloomScale,
-            oneF,
-            one,
-            uvX,
-            uvY,
-            uvW,
-            uvH
+            downsampledSizeX,
+            downsampledSizeY,
+            kernelRadius,
+            kernelScale,
+            filterColorIndex,
+            sampleMaskMin,
+            sampleMaskMax
         );
     }
 
