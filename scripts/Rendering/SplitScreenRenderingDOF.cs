@@ -1,7 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using BmSDK;
-using BmSDK.BmGame;
 using Etkramer.SplitScreen.Native;
 using Process = System.Diagnostics.Process;
 
@@ -11,7 +9,7 @@ namespace Etkramer.SplitScreen.Rendering;
 [Script]
 public sealed class SplitScreenRenderingDOF : Script
 {
-    public static readonly IntPtr RockGaussianBlurOffset = GameBuild.Offset(
+    private static readonly IntPtr RockGaussianBlurOffset = GameBuild.Offset(
         epic: 0x5A1DE0,
         steam: 0x59FFA0
     );
@@ -33,21 +31,10 @@ public sealed class SplitScreenRenderingDOF : Script
         steam: 0x5A00B0
     );
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate void RockGaussianBlurDelegate(
-        IntPtr view,
-        uint downsampledX,
-        uint downsampledY,
-        uint downsampledSizeX,
-        uint downsampledSizeY,
-        float kernelRadius,
-        float kernelScale,
-        int filterColorIndex,
-        Vector2 sampleMaskMin,
-        Vector2 sampleMaskMax,
-        float bloomThreshold,
-        float bloomScale,
-        GameObject.FLinearColor bloomTint
+    // The first of the 8 versions of FRockOnSceneProxy::Render, which is a template
+    private static readonly IntPtr RockOnRenderOffset = GameBuild.Offset(
+        epic: 0x6E91E0,
+        steam: 0x6E7D10
     );
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -68,17 +55,11 @@ public sealed class SplitScreenRenderingDOF : Script
         Vector2 sampleMaskMax
     );
 
-    private static RockGaussianBlurDelegate? _gaussianBlurOriginal;
     private static RockDOFBlurDelegate? _dofBlurOriginal;
 
     public override void Main()
     {
         PatchBloomForSplitScreen();
-
-        _gaussianBlurOriginal = DetourUtil.NewDetour<RockGaussianBlurDelegate>(
-            RockGaussianBlurOffset,
-            GaussianBlurDetour
-        );
 
         _dofBlurOriginal = DetourUtil.NewDetour<RockDOFBlurDelegate>(
             RockDOFBlurOffset,
@@ -112,6 +93,19 @@ public sealed class SplitScreenRenderingDOF : Script
         Patch(RockGaussianBlurStepOffset + 0x8A, 0x31, 0xC0, 0x90);
         Patch(RockDOFBlurStepOffset + 0x76, 0x31, 0xC0, 0x90);
         Patch(RockDOFBlurStepOffset + 0xAA, 0x31, 0xC0, 0x90);
+
+        // Bloom blur: copy the result from 0,0 (mov reg, [position] -> xor reg, reg)
+        Patch(RockGaussianBlurOffset + 0xBA, 0x31, 0xC0, 0x90, 0x90);
+        Patch(RockGaussianBlurOffset + 0xBF, 0x31, 0xC9, 0x90, 0x90);
+
+        // Final draw: don't read past the view's right and bottom edge (add reg, 2 -> nop)
+        for (var i = 0; i < 8; i++)
+        {
+            // The versions are alternately 0x1060 and 0x1040 bytes long
+            var render = RockOnRenderOffset + (i * 0x1050) + (i % 2 * 0x10);
+            Patch(render + 0x160, 0x90, 0x90, 0x90);
+            Patch(render + 0x1CA, 0x90, 0x90, 0x90);
+        }
     }
 
     private static void Patch(IntPtr offset, params byte[] bytes)
@@ -127,39 +121,6 @@ public sealed class SplitScreenRenderingDOF : Script
 
         Marshal.Copy(bytes, 0, address, bytes.Length);
         PInvoke.VirtualProtect(address, size, oldProtect, out _);
-    }
-
-    private static void GaussianBlurDetour(
-        IntPtr view,
-        uint downsampledX,
-        uint downsampledY,
-        uint downsampledSizeX,
-        uint downsampledSizeY,
-        float kernelRadius,
-        float kernelScale,
-        int filterColorIndex,
-        Vector2 sampleMaskMin,
-        Vector2 sampleMaskMax,
-        float bloomThreshold,
-        float bloomScale,
-        GameObject.FLinearColor bloomTint
-    )
-    {
-        _gaussianBlurOriginal!.Invoke(
-            view,
-            0,
-            0,
-            downsampledSizeX,
-            downsampledSizeY,
-            kernelRadius,
-            kernelScale,
-            filterColorIndex,
-            sampleMaskMin,
-            sampleMaskMax,
-            bloomThreshold,
-            bloomScale,
-            bloomTint
-        );
     }
 
     private static void DOFBlurDetour(
