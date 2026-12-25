@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using BmSDK;
 using BmSDK.Engine;
+using Etkramer.SplitScreen.Native;
 
 namespace Etkramer.SplitScreen.World;
 
@@ -44,25 +45,27 @@ public sealed class SplitScreenAudio : Script
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int SetListenerPositionDelegate(ref AkListenerPosition position, uint index);
 
-    // The game's own range check (Steam build), run before it creates a sound source:
-    // is this position within this radius of one of its listeners? It only knows its own
-    // listener, so sounds near the other players were never created at all.
-    private const int IsInListenerRangeSteamOffset = 0x7BB410;
-    private static readonly byte[] IsInListenerRangePrologue =
-        [0xF3, 0x0F, 0x10, 0x5C, 0x24, 0x08, 0x53, 0x8B, 0x5C, 0x24, 0x18];
-
-    [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
-    private delegate int IsInListenerRangeDelegate(
-        IntPtr self,
-        IntPtr position,
-        float radius,
-        int listenerFlags,
-        int needWwiseListener,
-        int stopAtFirst
+    // The game's own range check (AkAudioDevice::CheckListenerProximity), run before it
+    // creates a sound source: is this position within this radius of one of its listeners?
+    // It only knows its own listener, so sounds near the other players were never created
+    // at all.
+    private static readonly IntPtr CheckListenerProximityOffset = GameBuild.Offset(
+        epic: 0x7AD460,
+        steam: 0x7BB410
     );
 
-    private static IsInListenerRangeDelegate? s_isInListenerRangeBase;
-    private static IsInListenerRangeDelegate? s_isInListenerRangeDetour;
+    [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+    private delegate int CheckListenerProximityDelegate(
+        IntPtr self,
+        IntPtr position,
+        float proximity,
+        int listenerFlags,
+        int anyListener,
+        int activeListenersOnly
+    );
+
+    private static CheckListenerProximityDelegate? s_checkListenerProximityBase;
+    private static CheckListenerProximityDelegate? s_checkListenerProximityDetour;
 
     // Where the extra listeners are, in game units, and how many are in use
     private static readonly Vector3[] s_extraLocations = new Vector3[MaxPlayers];
@@ -104,68 +107,46 @@ public sealed class SplitScreenAudio : Script
             s_setActiveListenersDetour
         );
 
-        HookRangeCheck(module);
+        s_checkListenerProximityDetour = CheckListenerProximityDetour;
+        s_checkListenerProximityBase = DetourUtil.NewDetour<CheckListenerProximityDelegate>(
+            CheckListenerProximityOffset,
+            s_checkListenerProximityDetour
+        );
 
         Debug.Log("SplitScreenAudio: listener hooks active");
         base.Main();
     }
 
-    private static unsafe void HookRangeCheck(IntPtr module)
-    {
-        if (!Etkramer.SplitScreen.Native.GameBuild.IsSteam)
-        {
-            Debug.LogWarning("SplitScreenAudio: range check hook is Steam-only, skipping");
-            return;
-        }
-
-        var code = (byte*)module + IsInListenerRangeSteamOffset;
-        for (var i = 0; i < IsInListenerRangePrologue.Length; i++)
-        {
-            if (code[i] != IsInListenerRangePrologue[i])
-            {
-                Debug.LogWarning("SplitScreenAudio: range check bytes don't match, skipping");
-                return;
-            }
-        }
-
-        s_isInListenerRangeDetour = IsInListenerRangeDetour;
-        s_isInListenerRangeBase = DetourUtil.NewDetour<IsInListenerRangeDelegate>(
-            (IntPtr)IsInListenerRangeSteamOffset,
-            s_isInListenerRangeDetour
-        );
-    }
-
-    private static unsafe int IsInListenerRangeDetour(
+    private static unsafe int CheckListenerProximityDetour(
         IntPtr self,
         IntPtr position,
-        float radius,
+        float proximity,
         int listenerFlags,
-        int needWwiseListener,
-        int stopAtFirst
+        int anyListener,
+        int activeListenersOnly
     )
     {
-        var result = s_isInListenerRangeBase!(
+        var result = s_checkListenerProximityBase!(
             self,
             position,
-            radius,
+            proximity,
             listenerFlags,
-            needWwiseListener,
-            stopAtFirst
+            anyListener,
+            activeListenersOnly
         );
 
-        // Only for "near any listener" checks (stopAtFirst); the other mode asks whether
-        // it's near all of them
-        if (result != 0 || stopAtFirst == 0 || s_extraCount == 0 || position == IntPtr.Zero)
+        // Without anyListener, it asks whether the position is near all of them
+        if (result != 0 || anyListener == 0 || s_extraCount == 0 || position == IntPtr.Zero)
         {
             return result;
         }
 
         // Also in range if it's close enough to one of the other players' listeners
         var location = *(Vector3*)position;
-        var radiusSquared = radius * radius;
+        var proximitySquared = proximity * proximity;
         for (var i = 0; i < s_extraCount; i++)
         {
-            if (Vector3.DistanceSquared(location, s_extraLocations[i]) <= radiusSquared)
+            if (Vector3.DistanceSquared(location, s_extraLocations[i]) <= proximitySquared)
             {
                 return 1;
             }
@@ -250,5 +231,6 @@ public sealed class SplitScreenAudio : Script
         s_setListenerPosition!(ref position, (uint)index);
     }
 
-    private static Vector3 ToWwise(Vector3 v) => new(-v.X * WwiseScale, v.Z * WwiseScale, v.Y * WwiseScale);
+    private static Vector3 ToWwise(Vector3 v) =>
+        new(-v.X * WwiseScale, v.Z * WwiseScale, v.Y * WwiseScale);
 }
