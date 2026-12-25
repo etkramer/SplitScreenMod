@@ -99,6 +99,30 @@ public class SplitScreenDoors : Script
         }
     }
 
+    /// <summary>
+    /// Clears the flags that opening a door sets on the player. The game clears them on P1 only,
+    /// and while bOpeningDoor is set, no enemy can attack the player.
+    /// </summary>
+    [Redirect(
+        typeof(RLevelTransitionDoorBase),
+        nameof(RLevelTransitionDoorBase.EndState),
+        State = "Entering"
+    )]
+    private static void EnteringEndStateRedirect(RLevelTransitionDoorBase self, FName nextStateName)
+    {
+        self.EndState(nextStateName);
+
+        var players = Game.GetEngine().GamePlayers;
+        for (var i = 1; i < players.Count; i++)
+        {
+            if (players[i]?.Actor is RPlayerController { bOpeningDoor: true } pc)
+            {
+                pc.bOpeningDoor = false;
+                pc.SetInvisibleToHelicopters(false);
+            }
+        }
+    }
+
     private static int FindPlayerIndex(GameEngine engine, RPlayerController pc)
     {
         for (var i = 0; i < engine.GamePlayers.Count; i++)
