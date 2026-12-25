@@ -1,5 +1,5 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
-using BmSDK.BmGame;
 using Etkramer.SplitScreen.Native;
 using Process = System.Diagnostics.Process;
 
@@ -9,71 +9,57 @@ namespace Etkramer.SplitScreen.Rendering;
 [Script]
 public sealed class SplitScreenRenderingDOF : Script
 {
-    public static readonly IntPtr RockGaussianBlurOffset = GameBuild.Offset(
+    private static readonly IntPtr RockGaussianBlurOffset = GameBuild.Offset(
         epic: 0x5A1DE0,
         steam: 0x59FFA0
     );
-    public static readonly IntPtr RockDOFBlurOffset = GameBuild.Offset(epic: 0x5A2DE0, steam: 0x5A0FA0);
-    private const int RockOnBloomClearBranchOffset = 0x110BF1;
+    public static readonly IntPtr RockDOFBlurOffset = GameBuild.Offset(
+        epic: 0x5A2DE0,
+        steam: 0x5A0FA0
+    );
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate void RockGaussianBlurDelegate(
-        IntPtr view,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH,
-        int p12,
-        int p13,
-        int p14,
-        int p15,
-        int p16,
-        int p17
+    private static readonly IntPtr RockOnBloomGatherPassOffset = GameBuild.Offset(
+        epic: 0x110990,
+        steam: 0x1111D0
+    );
+    private static readonly IntPtr RockGaussianBlurStepOffset = GameBuild.Offset(
+        epic: 0x5A19E0,
+        steam: 0x59FBA0
+    );
+    private static readonly IntPtr RockDOFBlurStepOffset = GameBuild.Offset(
+        epic: 0x5A1EF0,
+        steam: 0x5A00B0
+    );
+
+    // The first of the 8 versions of FRockOnSceneProxy::Render, which is a template
+    private static readonly IntPtr RockOnRenderOffset = GameBuild.Offset(
+        epic: 0x6E91E0,
+        steam: 0x6E7D10
     );
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void RockDOFBlurDelegate(
         IntPtr view,
-        int flag,
-        int dofEnabled,
-        int motionBlurEnabled,
-        int sizeX,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH
+        int clearBuffer,
+        int dofActive,
+        int motionBlurActive,
+        float viewSizeX,
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax
     );
 
-    private static RockGaussianBlurDelegate? _gaussianBlurOriginal;
     private static RockDOFBlurDelegate? _dofBlurOriginal;
 
     public override void Main()
     {
-        // RockOnBloomClearBranchOffset is still Epic-only and
-        // unconfirmed for Steam; PatchInstruction's own byte-check guard
-        // means it safely no-ops there instead of corrupting the wrong
-        // bytes, so it's left unguarded here rather than build-gated.
-		// With these being said, the game plays in a stable condition than it was
-        PatchRockOnBloomClear();
-
-        _gaussianBlurOriginal = DetourUtil.NewDetour<RockGaussianBlurDelegate>(
-            RockGaussianBlurOffset,
-            GaussianBlurDetour
-        );
+        PatchBloomForSplitScreen();
 
         _dofBlurOriginal = DetourUtil.NewDetour<RockDOFBlurDelegate>(
             RockDOFBlurOffset,
@@ -83,202 +69,92 @@ public sealed class SplitScreenRenderingDOF : Script
         base.Main();
     }
 
-    private static unsafe void PatchRockOnBloomClear()
+    /// <summary>
+    /// Makes bloom work for views that don't start at the top left of the screen. The view is
+    /// downsampled into the top left of a half-size buffer, then of the quarter-size bloom buffer,
+    /// and blurred there. The game applies the view's position in several steps that shouldn't.
+    /// </summary>
+    private static void PatchBloomForSplitScreen()
     {
-        PatchInstruction(
-            RockOnBloomClearBranchOffset,
-            expected0: 0x74,
-            expected1: 0x20,
-            replacement0: 0x90,
-            replacement1: 0x90,
-            "RockOn bloom clear patch"
-        );
+        // Always clear the half-size buffer (jz -> nop)
+        Patch(RockOnBloomGatherPassOffset + 0x261, 0x90, 0x90);
+
+        // First downsample: read from the view's position, not half of it (sar reg, 1 -> nop)
+        Patch(RockOnBloomGatherPassOffset + 0x561, 0x90, 0x90);
+        Patch(RockOnBloomGatherPassOffset + 0x58C, 0x90, 0x90);
+
+        // Second downsample: read from 0,0 (sar reg, 1 -> xor reg, reg)
+        Patch(RockOnBloomGatherPassOffset + 0xA39, 0x31, 0xC9);
+        Patch(RockOnBloomGatherPassOffset + 0xA3B, 0x31, 0xC0);
+
+        // Blur viewports: don't grow by the view's position, which stretches the image
+        // (mov eax, [view position] -> xor eax, eax)
+        Patch(RockGaussianBlurStepOffset + 0x5D, 0x31, 0xC0, 0x90);
+        Patch(RockGaussianBlurStepOffset + 0x8A, 0x31, 0xC0, 0x90);
+        Patch(RockDOFBlurStepOffset + 0x76, 0x31, 0xC0, 0x90);
+        Patch(RockDOFBlurStepOffset + 0xAA, 0x31, 0xC0, 0x90);
+
+        // Bloom blur: copy the result from 0,0 (mov reg, [position] -> xor reg, reg)
+        Patch(RockGaussianBlurOffset + 0xBA, 0x31, 0xC0, 0x90, 0x90);
+        Patch(RockGaussianBlurOffset + 0xBF, 0x31, 0xC9, 0x90, 0x90);
+
+        // Final draw: don't read past the view's right and bottom edge (add reg, 2 -> nop)
+        for (var i = 0; i < 8; i++)
+        {
+            // The versions are alternately 0x1060 and 0x1040 bytes long
+            var render = RockOnRenderOffset + (i * 0x1050) + (i % 2 * 0x10);
+            Patch(render + 0x160, 0x90, 0x90, 0x90);
+            Patch(render + 0x1CA, 0x90, 0x90, 0x90);
+        }
     }
 
-    private static unsafe void PatchInstruction(
-        int offset,
-        byte expected0,
-        byte expected1,
-        byte replacement0,
-        byte replacement1,
-        string label
-    )
+    private static void Patch(IntPtr offset, params byte[] bytes)
     {
-        var baseAddr = Process.GetCurrentProcess().MainModule!.BaseAddress;
-        var patchAddr = (byte*)(baseAddr + offset);
+        var address = Process.GetCurrentProcess().MainModule!.BaseAddress + offset;
+        var size = (nuint)bytes.Length;
 
-        if (patchAddr[0] != expected0 || patchAddr[1] != expected1)
+        if (!PInvoke.VirtualProtect(address, size, 0x40, out var oldProtect))
         {
-            Debug.LogWarning(
-                $"{label}: unexpected bytes at patch site "
-                    + $"({patchAddr[0]:X2} {patchAddr[1]:X2}), skipping"
-            );
+            Debug.LogWarning($"Bloom patch at 0x{offset:X}: VirtualProtect failed");
             return;
         }
 
-        if (!PInvoke.VirtualProtect((IntPtr)patchAddr, 2, 0x40, out var oldProtect))
-        {
-            Debug.LogWarning($"{label}: VirtualProtect failed");
-            return;
-        }
-
-        patchAddr[0] = replacement0;
-        patchAddr[1] = replacement1;
-
-        PInvoke.VirtualProtect((IntPtr)patchAddr, 2, oldProtect, out _);
-    }
-
-    private static void GaussianBlurDetour(
-        IntPtr view,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH,
-        int p12,
-        int p13,
-        int p14,
-        int p15,
-        int p16,
-        int p17
-    )
-    {
-        _gaussianBlurOriginal!.Invoke(
-            view,
-            0,
-            0,
-            w,
-            h,
-            bloomScale,
-            oneF,
-            one,
-            uvX,
-            uvY,
-            uvW,
-            uvH,
-            p12,
-            p13,
-            p14,
-            p15,
-            p16,
-            p17
-        );
+        Marshal.Copy(bytes, 0, address, bytes.Length);
+        PInvoke.VirtualProtect(address, size, oldProtect, out _);
     }
 
     private static void DOFBlurDetour(
         IntPtr view,
-        int flag,
-        int dofEnabled,
-        int motionBlurEnabled,
-        int sizeX,
-        int x,
-        int y,
-        int w,
-        int h,
-        int bloomScale,
-        int oneF,
-        int one,
-        int uvX,
-        int uvY,
-        int uvW,
-        int uvH
+        int clearBuffer,
+        int dofActive,
+        int motionBlurActive,
+        float viewSizeX,
+        uint downsampledX,
+        uint downsampledY,
+        uint downsampledSizeX,
+        uint downsampledSizeY,
+        float kernelRadius,
+        float kernelScale,
+        int filterColorIndex,
+        Vector2 sampleMaskMin,
+        Vector2 sampleMaskMax
     )
     {
         _dofBlurOriginal!.Invoke(
             view,
-            flag,
-            dofEnabled,
-            motionBlurEnabled,
-            sizeX,
+            clearBuffer,
+            dofActive,
+            motionBlurActive,
+            viewSizeX,
             0,
             0,
-            w,
-            h,
-            bloomScale,
-            oneF,
-            one,
-            uvX,
-            uvY,
-            uvW,
-            uvH
+            downsampledSizeX,
+            downsampledSizeY,
+            kernelRadius,
+            kernelScale,
+            filterColorIndex,
+            sampleMaskMin,
+            sampleMaskMax
         );
-    }
-
-    public override void OnTick()
-    {
-        // Bloom and DOF produce split-screen artifacts. Volume overrides kill
-        // the baseline pipeline; per-camera RDOFManager overrides suppress the
-        // zoom/gadget DOF paths which bypass volume settings.
-        var engine = Game.GetEngine();
-        if (engine.GamePlayers.Count >= 2)
-        {
-            var worldInfo = Game.GetWorldInfo();
-            for (
-                var v = worldInfo.HighestPriorityPostProcessVolume;
-                v != null;
-                v = v.NextLowerPriorityVolume
-            )
-            {
-                var settings = v.Settings;
-
-                settings.bOverride_Bloom_Scale = true;
-                settings.Bloom_Scale = 0f;
-
-                settings.bOverride_EnableDOF = true;
-                settings.bEnableDOF = false;
-                settings.bOverride_bEnableHighQualityDOF = true;
-                settings.bEnableHighQualityDOF = false;
-                settings.bOverride_DOF_MaxNearBlurAmount = true;
-                settings.DOF_MaxNearBlurAmount = 0f;
-                settings.bOverride_DOF_MaxFarBlurAmount = true;
-                settings.DOF_MaxFarBlurAmount = 0f;
-                settings.bOverride_DOF_MinBlurAmount = true;
-                settings.DOF_MinBlurAmount = 0f;
-                settings.bOverride_DOF_BlurKernelSize = true;
-                settings.DOF_BlurKernelSize = 0f;
-
-                v.Settings = settings;
-            }
-
-            foreach (var player in engine.GamePlayers)
-            {
-                var camera = (player.Actor as RPlayerController)?.PlayerCamera as R3rdPersonCamera;
-                var dofManager = camera?.DOFManager;
-                if (dofManager == null)
-                {
-                    continue;
-                }
-
-                dofManager.ResetBlurs();
-                dofManager.Dof = DisableDof(dofManager.Dof);
-                dofManager.OldDof = DisableDof(dofManager.OldDof);
-                dofManager.ChangedDof = false;
-
-                // Resonator patches PP directly,
-                // bypassing the volume + DOFManager paths. Zero its DOF fields.
-                camera!.ResonatorScreenScene_DOFNear = 0f;
-                camera.ResonatorScreenScene_DOFFar = 0f;
-                camera.ResonatorScreenScene_DOFFalloff = 0f;
-                camera.ResonatorScreenScene_DOFRadius = 0f;
-                camera.ResonatorScreenScene_DOFDistance = 0f;
-            }
-        }
-
-        base.OnTick();
-    }
-
-    private static RDOFManager.FDofStruct DisableDof(RDOFManager.FDofStruct dof)
-    {
-        dof.bEnableDOF = false;
-        dof.MaxNearBlurAmount = 0f;
-        dof.MaxFarBlurAmount = 0f;
-        dof.BlurKernelSize = 0f;
-        return dof;
     }
 }
