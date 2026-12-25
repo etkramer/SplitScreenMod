@@ -24,6 +24,14 @@ public sealed class SplitScreenRenderingDOF : Script
         epic: 0x110990,
         steam: 0x1111D0
     );
+    private static readonly IntPtr RockGaussianBlurStepOffset = GameBuild.Offset(
+        epic: 0x5A19E0,
+        steam: 0x59FBA0
+    );
+    private static readonly IntPtr RockDOFBlurStepOffset = GameBuild.Offset(
+        epic: 0x5A1EF0,
+        steam: 0x5A00B0
+    );
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void RockGaussianBlurDelegate(
@@ -65,7 +73,7 @@ public sealed class SplitScreenRenderingDOF : Script
 
     public override void Main()
     {
-        PatchRockOnBloomGatherPass();
+        PatchBloomForSplitScreen();
 
         _gaussianBlurOriginal = DetourUtil.NewDetour<RockGaussianBlurDelegate>(
             RockGaussianBlurOffset,
@@ -81,41 +89,44 @@ public sealed class SplitScreenRenderingDOF : Script
     }
 
     /// <summary>
-    /// Makes the bloom gather pass work for views that don't start at the top left of the screen.
-    /// It downsamples the view into the top left of a shared half-size buffer, then that into the
-    /// quarter-size bloom buffer, but reads both from half the view's position.
+    /// Makes bloom work for views that don't start at the top left of the screen. The view is
+    /// downsampled into the top left of a half-size buffer, then of the quarter-size bloom buffer,
+    /// and blurred there. The game applies the view's position in several steps that shouldn't.
     /// </summary>
-    private static unsafe void PatchRockOnBloomGatherPass()
+    private static void PatchBloomForSplitScreen()
     {
-        const int patchedSize = 0xA3D;
-        var gatherPass =
-            Process.GetCurrentProcess().MainModule!.BaseAddress + RockOnBloomGatherPassOffset;
+        // Always clear the half-size buffer (jz -> nop)
+        Patch(RockOnBloomGatherPassOffset + 0x261, 0x90, 0x90);
 
-        if (!PInvoke.VirtualProtect(gatherPass, patchedSize, 0x40, out var oldProtect))
+        // First downsample: read from the view's position, not half of it (sar reg, 1 -> nop)
+        Patch(RockOnBloomGatherPassOffset + 0x561, 0x90, 0x90);
+        Patch(RockOnBloomGatherPassOffset + 0x58C, 0x90, 0x90);
+
+        // Second downsample: read from 0,0 (sar reg, 1 -> xor reg, reg)
+        Patch(RockOnBloomGatherPassOffset + 0xA39, 0x31, 0xC9);
+        Patch(RockOnBloomGatherPassOffset + 0xA3B, 0x31, 0xC0);
+
+        // Blur viewports: don't grow by the view's position, which stretches the image
+        // (mov eax, [view position] -> xor eax, eax)
+        Patch(RockGaussianBlurStepOffset + 0x5D, 0x31, 0xC0, 0x90);
+        Patch(RockGaussianBlurStepOffset + 0x8A, 0x31, 0xC0, 0x90);
+        Patch(RockDOFBlurStepOffset + 0x76, 0x31, 0xC0, 0x90);
+        Patch(RockDOFBlurStepOffset + 0xAA, 0x31, 0xC0, 0x90);
+    }
+
+    private static void Patch(IntPtr offset, params byte[] bytes)
+    {
+        var address = Process.GetCurrentProcess().MainModule!.BaseAddress + offset;
+        var size = (nuint)bytes.Length;
+
+        if (!PInvoke.VirtualProtect(address, size, 0x40, out var oldProtect))
         {
-            Debug.LogWarning("RockOn bloom gather patch: VirtualProtect failed");
+            Debug.LogWarning($"Bloom patch at 0x{offset:X}: VirtualProtect failed");
             return;
         }
 
-        // Always clear the half-size buffer (jz -> nop)
-        Write(0x261, 0x90, 0x90);
-
-        // First downsample: read from the view's position, not half of it (sar reg, 1 -> nop)
-        Write(0x561, 0x90, 0x90);
-        Write(0x58C, 0x90, 0x90);
-
-        // Second downsample: read from 0,0 (sar reg, 1 -> xor reg, reg)
-        Write(0xA39, 0x31, 0xC9);
-        Write(0xA3B, 0x31, 0xC0);
-
-        PInvoke.VirtualProtect(gatherPass, patchedSize, oldProtect, out _);
-
-        void Write(int offset, byte first, byte second)
-        {
-            var address = (byte*)(gatherPass + offset);
-            address[0] = first;
-            address[1] = second;
-        }
+        Marshal.Copy(bytes, 0, address, bytes.Length);
+        PInvoke.VirtualProtect(address, size, oldProtect, out _);
     }
 
     private static void GaussianBlurDetour(
