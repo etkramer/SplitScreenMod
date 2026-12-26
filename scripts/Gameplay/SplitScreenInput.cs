@@ -57,8 +57,6 @@ public sealed class SplitScreenInput : Script
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void CopyUsingGamepadDelegate(bool isUsingGamepad);
 
-    static CopyUsingGamepadDelegate? s_copyUsingGamepadBase;
-
     /// <summary>
     /// UGFxMoviePlayer::UpdateGamePadStatus, which passes the shared flag to a movie every frame.
     /// </summary>
@@ -97,7 +95,7 @@ public sealed class SplitScreenInput : Script
             GameBuild.Offset(epic: 0x745B60, steam: 0x744610),
             InputKeyDetour
         );
-        s_copyUsingGamepadBase = DetourUtil.NewDetour<CopyUsingGamepadDelegate>(
+        DetourUtil.NewDetour<CopyUsingGamepadDelegate>(
             GameBuild.Offset(epic: 0xA899F0, steam: 0xA98100),
             CopyUsingGamepadDetour
         );
@@ -167,12 +165,6 @@ public sealed class SplitScreenInput : Script
     /// </summary>
     static void CopyUsingGamepadDetour(bool isUsingGamepad)
     {
-        if (!GameState.IsMultiplayer())
-        {
-            s_copyUsingGamepadBase!(isUsingGamepad);
-            return;
-        }
-
         foreach (var player in Game.GetEngine().GamePlayers)
         {
             if (player?.Actor is PlayerController { PlayerInput: { } input })
@@ -183,14 +175,18 @@ public sealed class SplitScreenInput : Script
     }
 
     /// <summary>
-    /// Shows the button icons for the device of the player that the movie belongs to.
+    /// Shows the button icons for the device of the player that the movie belongs to. Menus belong to P1
+    /// but everyone can control them, so while one is open the icons follow the last key from any player.
     /// </summary>
+    /// <remarks>
+    /// This has to include movies without focus, because some menus show their buttons in
+    /// <see cref="BmSDK.BmGame.RGFxMovieFrontMost"/>.
+    /// </remarks>
     static unsafe void UpdateGamePadStatusDetour(IntPtr self, bool isUsingGamepad)
     {
         var movie = MarshalUtil.ToManaged<GFxMoviePlayer>(&self);
         if (
-            GameState.IsMultiplayer()
-            && movie is not null
+            movie.GetFocusMovie() is null
             && Game.GetEngine().GamePlayers.ElementAtOrDefault(movie.LocalPlayerOwnerIndex)
                 is { } player
         )
