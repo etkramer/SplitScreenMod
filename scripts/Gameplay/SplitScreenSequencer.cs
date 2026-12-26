@@ -33,7 +33,11 @@ public class SplitScreenSequencer : Script
         AsPlayer(index, () => self.BeginResonate(ResonateTarget));
     }
 
-    [Redirect(typeof(RResonatorTuner), nameof(RResonatorTuner.CanResonateTarget), AllowSubtypes = true)]
+    [Redirect(
+        typeof(RResonatorTuner),
+        nameof(RResonatorTuner.CanResonateTarget),
+        AllowSubtypes = true
+    )]
     private static bool CanResonateTargetRedirect(RResonatorTuner self, Actor Target)
     {
         var result = false;
@@ -62,12 +66,15 @@ public class SplitScreenSequencer : Script
         Material mg_material,
         FString mg_loadstring
     ) =>
-        AsPlayer(
-            TunerIndex(self),
-            () => self.BeginMinigame(mg_movie_info, mg_texture, mg_material, mg_loadstring)
+        AsPlayer(TunerIndex(self), () =>
+            self.BeginMinigame(mg_movie_info, mg_texture, mg_material, mg_loadstring)
         );
 
-    [Redirect(typeof(RResonatorTuner), nameof(RResonatorTuner.StartFlashMovie), AllowSubtypes = true)]
+    [Redirect(
+        typeof(RResonatorTuner),
+        nameof(RResonatorTuner.StartFlashMovie),
+        AllowSubtypes = true
+    )]
     private static void StartFlashMovieRedirect(RResonatorTuner self) =>
         AsPlayer(TunerIndex(self), self.StartFlashMovie);
 
@@ -75,7 +82,11 @@ public class SplitScreenSequencer : Script
     // so redirecting it crashed the game.
 
     [Redirect(typeof(RResonatorTuner), nameof(RResonatorTuner.AddPassword), AllowSubtypes = true)]
-    private static void AddPasswordRedirect(RResonatorTuner self, int pw_index, FString the_password)
+    private static void AddPasswordRedirect(
+        RResonatorTuner self,
+        int pw_index,
+        FString the_password
+    )
     {
         var index = TunerIndex(self);
         Log($"add{index}", $"P{index + 1} got code {pw_index}");
@@ -86,9 +97,16 @@ public class SplitScreenSequencer : Script
     private static void SetStageRedirect(RResonatorTuner self, int stage) =>
         AsPlayer(TunerIndex(self), () => self.SetStage(stage));
 
-    [Redirect(typeof(RResonatorTuner), nameof(RResonatorTuner.SetThumbStickPositions), AllowSubtypes = true)]
-    private static void SetThumbStickPositionsRedirect(RResonatorTuner self, float LeftPos, float RightPos) =>
-        AsPlayer(TunerIndex(self), () => self.SetThumbStickPositions(LeftPos, RightPos));
+    [Redirect(
+        typeof(RResonatorTuner),
+        nameof(RResonatorTuner.SetThumbStickPositions),
+        AllowSubtypes = true
+    )]
+    private static void SetThumbStickPositionsRedirect(
+        RResonatorTuner self,
+        float LeftPos,
+        float RightPos
+    ) => AsPlayer(TunerIndex(self), () => self.SetThumbStickPositions(LeftPos, RightPos));
 
     // --- The minigame screen ---
 
@@ -99,11 +117,17 @@ public class SplitScreenSequencer : Script
         AsMovieUser(self, self.MinigameTick);
     }
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.StartResonatorMiniGame))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.StartResonatorMiniGame)
+    )]
     private static void StartResonatorMiniGameRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.StartResonatorMiniGame);
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.FE_StartResonator))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.FE_StartResonator)
+    )]
     private static void FE_StartResonatorRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.FE_StartResonator);
 
@@ -114,14 +138,20 @@ public class SplitScreenSequencer : Script
     private static void FE_TellFlashAboutControllerStateRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.FE_TellFlashAboutControllerState);
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.SetResonatorPassword))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.SetResonatorPassword)
+    )]
     private static void SetResonatorPasswordRedirect(
         RGFxMovieResonatorMinigame self,
         int password_index,
         FString the_password
     ) => AsMovieUser(self, () => self.SetResonatorPassword(password_index, the_password));
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.FE_NotifyPasswordFound))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.FE_NotifyPasswordFound)
+    )]
     private static void FE_NotifyPasswordFoundRedirect(RGFxMovieResonatorMinigame self)
     {
         var index = UserIndex(self);
@@ -133,8 +163,10 @@ public class SplitScreenSequencer : Script
         typeof(RGFxMovieResonatorMinigame),
         nameof(RGFxMovieResonatorMinigame.FE_SetRadioStationFound)
     )]
-    private static void FE_SetRadioStationFoundRedirect(RGFxMovieResonatorMinigame self, FString RadioStationName) =>
-        AsMovieUser(self, () => self.FE_SetRadioStationFound(RadioStationName));
+    private static void FE_SetRadioStationFoundRedirect(
+        RGFxMovieResonatorMinigame self,
+        FString RadioStationName
+    ) => AsMovieUser(self, () => self.FE_SetRadioStationFound(RadioStationName));
 
     [Redirect(
         typeof(RGFxMovieResonatorMinigame),
@@ -143,7 +175,10 @@ public class SplitScreenSequencer : Script
     private static void FE_SetCurrentRadioDecryptedRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.FE_SetCurrentRadioDecrypted);
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.FE_CloseResonator))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.FE_CloseResonator)
+    )]
     private static void FE_CloseResonatorRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.FE_CloseResonator);
 
@@ -151,7 +186,10 @@ public class SplitScreenSequencer : Script
     private static void RequestQuitRedirect(RGFxMovieResonatorMinigame self) =>
         AsMovieUser(self, self.RequestQuit);
 
-    [Redirect(typeof(RGFxMovieResonatorMinigame), nameof(RGFxMovieResonatorMinigame.OnCloseMinigame))]
+    [Redirect(
+        typeof(RGFxMovieResonatorMinigame),
+        nameof(RGFxMovieResonatorMinigame.OnCloseMinigame)
+    )]
     private static void OnCloseMinigameRedirect(RGFxMovieResonatorMinigame self)
     {
         s_loggedOpen = false;
@@ -232,14 +270,11 @@ public class SplitScreenSequencer : Script
             }
 
             // Slot 0 is this player during the swap
-            AsPlayer(
-                index,
-                () =>
-                {
-                    movie.LocalPlayerOwnerIndex = 0;
-                    original();
-                }
-            );
+            AsPlayer(index, () =>
+            {
+                movie.LocalPlayerOwnerIndex = 0;
+                original();
+            });
         }
         finally
         {

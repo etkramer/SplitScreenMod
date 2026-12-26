@@ -661,8 +661,12 @@ public static class SplitScreenCombatGrouping
         for (var i = 0; i < pending.Count; i++)
         {
             var villain = pending[i];
-            var assignedPlayer =
-                ChooseAssignedPlayer(villain, activePlayers, remainingQuota, restrictToQuota: true)
+            var assignedPlayer = ChooseAssignedPlayer(
+                villain,
+                activePlayers,
+                remainingQuota,
+                restrictToQuota: true
+            )
                 ?? ChooseAssignedPlayer(
                     villain,
                     activePlayers,

@@ -18,7 +18,9 @@ public class SplitScreen : Script
     public bool UseKeyboardPlayer =>
         Options.TryGetValue("keyboard_player", out var isOn) && Convert.ToBoolean(isOn);
     public float LetterboxAspect =>
-        Options.TryGetValue("letterbox_aspect", out var aspect) ? Convert.ToSingle(aspect) : 16f / 9f;
+        Options.TryGetValue("letterbox_aspect", out var aspect)
+            ? Convert.ToSingle(aspect)
+            : 16f / 9f;
 
     public SplitScreen()
     {
@@ -49,11 +51,7 @@ public class SplitScreen : Script
                     .Range(0, engine.GamePlayers.Count + 1)
                     .First(id => engine.GamePlayers.All(player => player.ControllerId != id));
 
-                var newPlayer = gameViewport.CreatePlayer(
-                    controllerId,
-                    out error,
-                    true
-                );
+                var newPlayer = gameViewport.CreatePlayer(controllerId, out error, true);
 
                 Debug.Log(
                     $"CreatePlayer: newPlayer={(newPlayer == null ? "null" : "ok")}, error='{error}', playerCount={engine.GamePlayers.Count}, pad={controllerId}"
@@ -212,9 +210,10 @@ public class SplitScreen : Script
                 var viewportSize = new Vector2();
                 self.GetViewportSize(out viewportSize);
                 var screenAspect = viewportSize.X / viewportSize.Y;
-                var width = float.IsFinite(screenAspect) && screenAspect > 0f
-                    ? Math.Clamp(Instance.LetterboxAspect * 0.5f / screenAspect, 0.1f, 1f)
-                    : 0.5f;
+                var width =
+                    float.IsFinite(screenAspect) && screenAspect > 0f
+                        ? Math.Clamp(Instance.LetterboxAspect * 0.5f / screenAspect, 0.1f, 1f)
+                        : 0.5f;
 
                 p1.Size.X = width;
                 p1.Origin.X = (1f - width) / 2f;
@@ -229,21 +228,21 @@ public class SplitScreen : Script
         }
         // For 2-player vertical, crop to maintain aspect ratio
         else if (
-            self.ActiveSplitscreenType == ESplitScreenType.eSST_2P_VERTICAL 
+            self.ActiveSplitscreenType == ESplitScreenType.eSST_2P_VERTICAL
             && engine.GamePlayers.Count == 2
-        ) 
+        )
         {
             var p1 = engine.GamePlayers[0];
             var p2 = engine.GamePlayers[1];
 
-            if (Instance.UseLetterboxing) 
+            if (Instance.UseLetterboxing)
             {
                 p1.Size.Y = 0.5f;
                 p1.Origin.Y = 0.25f;
                 p2.Size.Y = 0.5f;
                 p2.Origin.Y = 0.25f;
             }
-            else 
+            else
             {
                 p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
                 p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;

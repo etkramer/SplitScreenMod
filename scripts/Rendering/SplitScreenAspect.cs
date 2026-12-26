@@ -94,7 +94,8 @@ public sealed class SplitScreenAspect : Script
             if (fov > 0f && fov < 170f && fov != s_lastWrittenFov[i])
             {
                 var halfRad = fov * MathF.PI / 360f;
-                var widened = MathF.Atan(MathF.Tan(halfRad) * aspect / screenAspect) * 360f / MathF.PI;
+                var widened =
+                    MathF.Atan(MathF.Tan(halfRad) * aspect / screenAspect) * 360f / MathF.PI;
                 widened = Math.Clamp(widened, 1f, 170f);
 
                 var pov = cache.POV;

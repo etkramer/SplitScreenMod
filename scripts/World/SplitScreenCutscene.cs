@@ -48,7 +48,10 @@ public class SplitScreenCutscene : Script
             Array.Clear(s_lockedSince);
             for (var i = 1; i < players.Count && i < s_lockedInCutscene.Length; i++)
             {
-                if (players[i]?.Actor is RPlayerController other && (IsLocked(other) || other.IsMatineePlaing()))
+                if (
+                    players[i]?.Actor is RPlayerController other
+                    && (IsLocked(other) || other.IsMatineePlaing())
+                )
                 {
                     s_lockedInCutscene[i] = true;
                 }

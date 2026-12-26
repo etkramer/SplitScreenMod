@@ -62,7 +62,11 @@ public class SplitScreenSkin : Script
     static int s_spawningIndex = -1;
 
     [Redirect(typeof(RGameInfo), nameof(RGameInfo.SpawnDefaultPawnFor), AllowSubtypes = true)]
-    private static Pawn SpawnDefaultPawnForRedirect(RGameInfo self, Controller NewPlayer, NavigationPoint StartSpot)
+    private static Pawn SpawnDefaultPawnForRedirect(
+        RGameInfo self,
+        Controller NewPlayer,
+        NavigationPoint StartSpot
+    )
     {
         if (!GameState.IsMultiplayer())
         {
@@ -92,13 +96,19 @@ public class SplitScreenSkin : Script
             // story): the game reads this player's own slot, so make sure it holds
             // their suit and not the default one
             var ownSuit = OwnSlotSuit(self, out var ownIndex);
-            if (ownSuit != null && gri != null && gri.PlayerCharacters[ownIndex].MeshData != ownSuit)
+            if (
+                ownSuit != null
+                && gri != null
+                && gri.PlayerCharacters[ownIndex].MeshData != ownSuit
+            )
             {
                 var slot = gri.PlayerCharacters[ownIndex];
                 var previous = slot.MeshData?.Name.ToString() ?? "none";
                 slot.MeshData = ownSuit;
                 gri.PlayerCharacters[ownIndex] = slot;
-                Debug.Log($"SplitScreenSkin: P{ownIndex + 1} slot had {previous}, set to {ownSuit.Name} before building");
+                Debug.Log(
+                    $"SplitScreenSkin: P{ownIndex + 1} slot had {previous}, set to {ownSuit.Name} before building"
+                );
             }
 
             self.SetupPlayerMesh(bParam);
@@ -131,7 +141,11 @@ public class SplitScreenSkin : Script
     // pawn again after spawning, which would cover up an extra player's own suit.
     // Only steps in when the game is putting P1's exact suit on an extra player.
     [Redirect(typeof(RPawnPlayer), nameof(RPawnPlayer.ApplyMeshData), AllowSubtypes = true)]
-    private static void ApplyMeshDataRedirect(RPawnPlayer self, RAddContentPlayerCharacterMesh MeshData, bool InPlay)
+    private static void ApplyMeshDataRedirect(
+        RPawnPlayer self,
+        RAddContentPlayerCharacterMesh MeshData,
+        bool InPlay
+    )
     {
         var suitData = ExtraPlayerSuit(self, out var index);
         var gri = Game.GetGameRI();
@@ -160,12 +174,16 @@ public class SplitScreenSkin : Script
             if (
                 ownSuit != null
                 && !ReferenceEquals(MeshData, ownSuit)
-                && MeshData.Name.ToString().StartsWith(OwnCharacter(ownIndex) + "_", StringComparison.OrdinalIgnoreCase)
+                && MeshData
+                    .Name.ToString()
+                    .StartsWith(OwnCharacter(ownIndex) + "_", StringComparison.OrdinalIgnoreCase)
             )
             {
                 if (s_logged.Add($"own{ownIndex}:{MeshData.Name}"))
                 {
-                    Debug.Log($"SplitScreenSkin: kept P{ownIndex + 1} as {ownSuit.Name} (game tried {MeshData.Name})");
+                    Debug.Log(
+                        $"SplitScreenSkin: kept P{ownIndex + 1} as {ownSuit.Name} (game tried {MeshData.Name})"
+                    );
                 }
                 MeshData = ownSuit;
             }
@@ -192,7 +210,11 @@ public class SplitScreenSkin : Script
         }
     }
 
-    [Redirect(typeof(RPlayerController), nameof(RPlayerController.PrepareForPlayerSwitch), AllowSubtypes = true)]
+    [Redirect(
+        typeof(RPlayerController),
+        nameof(RPlayerController.PrepareForPlayerSwitch),
+        AllowSubtypes = true
+    )]
     private static void PrepareForPlayerSwitchRedirect(RPlayerController self)
     {
         if (GameState.IsMultiplayer() && Game.GetGameRI() is RGameRI gri)
@@ -209,7 +231,9 @@ public class SplitScreenSkin : Script
         for (var i = 0; i < 4 && i < gri.PlayerCharacters.Count; i++)
         {
             var slot = gri.PlayerCharacters[i];
-            parts.Add($"[{i}] {slot.CharacterName}/{slot.MeshName}/{slot.MeshData?.Name.ToString() ?? "none"}");
+            parts.Add(
+                $"[{i}] {slot.CharacterName}/{slot.MeshName}/{slot.MeshData?.Name.ToString() ?? "none"}"
+            );
         }
         return string.Join(" ", parts);
     }
@@ -240,7 +264,12 @@ public class SplitScreenSkin : Script
                 : s_spawningIndex;
 
         var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
-        if (gri == null || index <= 0 || index >= gri.PlayerCharacters.Count || index - 1 >= playerConfigs.Count)
+        if (
+            gri == null
+            || index <= 0
+            || index >= gri.PlayerCharacters.Count
+            || index - 1 >= playerConfigs.Count
+        )
         {
             return null;
         }
@@ -354,8 +383,8 @@ public class SplitScreenSkin : Script
             {
                 var pathName = m.GetPathName(null!);
                 return !pathName.Contains("Default__")
-                    && pathName.Split('.').Any(part =>
-                        part.Equals(meshName, StringComparison.OrdinalIgnoreCase)
-                    );
+                    && pathName
+                        .Split('.')
+                        .Any(part => part.Equals(meshName, StringComparison.OrdinalIgnoreCase));
             });
 }

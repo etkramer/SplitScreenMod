@@ -30,7 +30,10 @@ public sealed class SplitScreenClayface : Script
         self.Tick(deltaTime);
     }
 
-    [Redirect(typeof(RBMBehaviour_ClayfaceDroneSmall), nameof(RBMBehaviour_ClayfaceDroneSmall.OnActivate))]
+    [Redirect(
+        typeof(RBMBehaviour_ClayfaceDroneSmall),
+        nameof(RBMBehaviour_ClayfaceDroneSmall.OnActivate)
+    )]
     private static void DroneSmallOnActivateRedirect(RBMBehaviour_ClayfaceDroneSmall self)
     {
         self.OnActivate();
@@ -68,7 +71,11 @@ public sealed class SplitScreenClayface : Script
             }
         }
 
-        if (closest == null || ReferenceEquals(closest, current) || closestDistance + SwitchMargin > currentDistance)
+        if (
+            closest == null
+            || ReferenceEquals(closest, current)
+            || closestDistance + SwitchMargin > currentDistance
+        )
         {
             return;
         }
