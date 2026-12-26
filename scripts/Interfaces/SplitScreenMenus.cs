@@ -82,7 +82,7 @@ public sealed class SplitScreenMenus : Script
     /// counts it down for P1.
     /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.ActualPause))]
-    static void ActualPauseRedirect(RPlayerController self) => (P1 ?? self).ActualPause();
+    static void ActualPauseRedirect(RPlayerController self) => P1?.ActualPause();
 
     /// <summary>
     /// Opens the pause menu through P1 when the game skips <see cref="RPlayerController.ActualPause"/>,
@@ -91,12 +91,12 @@ public sealed class SplitScreenMenus : Script
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenPauseMovie))]
     static void OpenPauseMovieRedirect(RPlayerController self, FString screen, bool forcePause)
     {
-        if (P1 is not { } p1 || self == p1)
+        if (self == P1)
         {
             self.OpenPauseMovie(screen, forcePause);
         }
         // The caller only checked its own controller, which never has a menu open
-        else if (p1 is { PauseMenuMovie: null, bIsDying: false })
+        else if (P1 is { PauseMenuMovie: null, bIsDying: false } p1)
         {
             p1.OpenPauseMovie(screen, forcePause);
         }
@@ -110,7 +110,7 @@ public sealed class SplitScreenMenus : Script
     /// forces that to false.
     /// </remarks>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
-    static void OpenLevelUpOrMapRedirect(RPlayerController self) => (P1 ?? self).OpenLevelUpOrMap();
+    static void OpenLevelUpOrMapRedirect(RPlayerController self) => P1?.OpenLevelUpOrMap();
 
     /// <summary>
     /// Turns the black-and-white pause effect on for everyone. Every player has their own, and the
