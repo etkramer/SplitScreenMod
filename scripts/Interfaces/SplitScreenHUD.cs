@@ -68,6 +68,26 @@ public sealed class SplitScreenHUD : Script
         base.OnTick();
     }
 
+    // DrawTransition hides the HUD behind menus, but only for P1. It also runs while paused,
+    // unlike OnTick.
+    [Redirect(typeof(RGFxGameViewportClient), nameof(RGFxGameViewportClient.DrawTransition))]
+    private static void DrawTransitionRedirect(RGFxGameViewportClient self, Canvas Canvas)
+    {
+        self.DrawTransition(Canvas);
+
+        var players = Game.GetEngine().GamePlayers;
+        if (players.Count < 2 || players[0]?.Actor is not RPlayerController p1)
+        {
+            return;
+        }
+
+        var isMenuOpen = p1.PauseMenuMovie != null || p1.BackScreenMovie != null || p1.bGFxHideHUD;
+        for (var i = 1; i < players.Count; i++)
+        {
+            (players[i]?.Actor as RPlayerController)?.HudMovieNew?.UpdateHudVisibility(!isMenuOpen);
+        }
+    }
+
     // Force the cryptographic sequencer to render as a flat overlay instead of
     // onto the in-world hologram texture — sidesteps splitscreen stage-size
     // issues that broke the password cracker for P2. Solo keeps the hologram.
