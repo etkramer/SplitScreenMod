@@ -86,6 +86,12 @@ public sealed class SplitScreenMenus : Script
         }
     }
 
+    // The map and the predator challenge status also close through P1. The game forwards other
+    // players itself, but only if RGameRI.IsMultiplayer() is true, which SplitScreen disables.
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
+    private static void OpenLevelUpOrMapRedirect(RPlayerController self) =>
+        (GetOtherPlayersP1(self) ?? self).OpenLevelUpOrMap();
+
     /// <summary>P1's controller if <paramref name="self"/> is another player's, otherwise null.</summary>
     private static RPlayerController? GetOtherPlayersP1(RPlayerController self) =>
         GameState.IsMultiplayer()
