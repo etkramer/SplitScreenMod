@@ -15,7 +15,11 @@ public class SplitScreenInvert : Script
         base.OnTick();
 
         var players = Game.GetEngine().GamePlayers;
-        if (players.Count < 2 || players[0]?.Actor is not PlayerController p1 || p1.PlayerInput is not RPlayerInput p1Input)
+        if (
+            players.Count < 2
+            || players[0]?.Actor is not PlayerController p1
+            || p1.PlayerInput is not RPlayerInput p1Input
+        )
         {
             return;
         }
@@ -23,7 +27,10 @@ public class SplitScreenInvert : Script
         var invert = p1Input.bInvertBatarang;
         for (var i = 1; i < players.Count; i++)
         {
-            if (players[i]?.Actor is not PlayerController pc || pc.PlayerInput is not RPlayerInput input)
+            if (
+                players[i]?.Actor is not PlayerController pc
+                || pc.PlayerInput is not RPlayerInput input
+            )
             {
                 continue;
             }
@@ -31,7 +38,9 @@ public class SplitScreenInvert : Script
             if (input.bInvertBatarang != invert)
             {
                 input.bInvertBatarang = invert;
-                Debug.Log($"SplitScreenInvert: P{i + 1} batarang invert set to {invert} (following P1)");
+                Debug.Log(
+                    $"SplitScreenInvert: P{i + 1} batarang invert set to {invert} (following P1)"
+                );
             }
         }
     }

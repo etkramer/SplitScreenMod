@@ -73,12 +73,20 @@ public class SplitScreenCharacterPicker : Script
         Debug.Log($"SplitScreenCharacterPicker: {label} is now {next.Character} {next.Suit}");
     }
 
-    [Redirect(typeof(GameViewportClient), nameof(GameViewportClient.PostRender), AllowSubtypes = true)]
+    [Redirect(
+        typeof(GameViewportClient),
+        nameof(GameViewportClient.PostRender),
+        AllowSubtypes = true
+    )]
     private static void PostRenderRedirect(GameViewportClient self, Canvas canvas)
     {
         self.PostRender(canvas);
 
-        if (canvas == null || s_message is not { } message || Environment.TickCount64 > s_messageUntil)
+        if (
+            canvas == null
+            || s_message is not { } message
+            || Environment.TickCount64 > s_messageUntil
+        )
         {
             return;
         }
@@ -112,7 +120,9 @@ public class SplitScreenCharacterPicker : Script
         var choices = new List<(string Character, string Suit)>();
         try
         {
-            var cooked = Path.GetFullPath(Path.Combine(Mod.DirectoryPath, "..", "..", "CookedPCConsole"));
+            var cooked = Path.GetFullPath(
+                Path.Combine(Mod.DirectoryPath, "..", "..", "CookedPCConsole")
+            );
             var names = Directory
                 .GetFiles(cooked, "Playable_*_SF.upk")
                 .Select(f => Path.GetFileNameWithoutExtension(f)[..^3])
@@ -132,7 +142,10 @@ public class SplitScreenCharacterPicker : Script
                     .Where(b => name.StartsWith(b + "_", StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(b => b.Length)
                     .FirstOrDefault();
-                if (character == null || character.Equals("Playable_BruceWayne", StringComparison.OrdinalIgnoreCase))
+                if (
+                    character == null
+                    || character.Equals("Playable_BruceWayne", StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     continue;
                 }
@@ -155,9 +168,8 @@ public class SplitScreenCharacterPicker : Script
         return choices
             .OrderBy(c =>
             {
-                var order = Array.FindIndex(
-                    s_characterOrder,
-                    o => o.Equals(c.Character, StringComparison.OrdinalIgnoreCase)
+                var order = Array.FindIndex(s_characterOrder, o =>
+                    o.Equals(c.Character, StringComparison.OrdinalIgnoreCase)
                 );
                 return order < 0 ? s_characterOrder.Length : order;
             })
@@ -180,11 +192,16 @@ public class SplitScreenCharacterPicker : Script
             var text = File.ReadAllText(path);
             var players = Regex.Match(text, @"^\s*players\s*=\s*\[", RegexOptions.Multiline);
             var entries = players.Success
-                ? new Regex(@"\[\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,?\s*\]").Matches(text, players.Index + players.Length)
+                ? new Regex(@"\[\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,?\s*\]").Matches(
+                    text,
+                    players.Index + players.Length
+                )
                 : null;
             if (entries == null || slot >= entries.Count)
             {
-                Debug.LogWarning($"SplitScreenCharacterPicker: couldn't find P{slot + 2} in mod.toml, not saved");
+                Debug.LogWarning(
+                    $"SplitScreenCharacterPicker: couldn't find P{slot + 2} in mod.toml, not saved"
+                );
                 return;
             }
 
@@ -215,7 +232,8 @@ public class SplitScreenCharacterPicker : Script
         };
         var suit =
             choice.Suit.Equals("Std", StringComparison.OrdinalIgnoreCase) ? "Default"
-            : choice.Suit.StartsWith("Std_", StringComparison.OrdinalIgnoreCase) ? $"Battle damaged {choice.Suit[4..]}"
+            : choice.Suit.StartsWith("Std_", StringComparison.OrdinalIgnoreCase)
+                ? $"Battle damaged {choice.Suit[4..]}"
             : choice.Suit.Replace('_', ' ');
         return $"{character} - {suit}";
     }

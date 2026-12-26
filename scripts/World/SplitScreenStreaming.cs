@@ -23,13 +23,13 @@ public sealed class SplitScreenStreaming : Script
     [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
     public delegate void RefreshLateAndFarLevelsDelegate(IntPtr self);
 
-    private static RefreshLateAndFarLevelsDelegate? _refreshLateAndFarLevelsOriginal = null;
+    private static RefreshLateAndFarLevelsDelegate? s_refreshLateAndFarLevelsOriginal = null;
 
     public override void Main()
     {
         PatchOctreeCapacity();
 
-        _refreshLateAndFarLevelsOriginal = DetourUtil.NewDetour<RefreshLateAndFarLevelsDelegate>(
+        s_refreshLateAndFarLevelsOriginal = DetourUtil.NewDetour<RefreshLateAndFarLevelsDelegate>(
             RefreshLateAndFarLevelsOffset,
             RefreshLateAndFarLevelsDetour
         );
@@ -109,7 +109,7 @@ public sealed class SplitScreenStreaming : Script
             return;
         }
 
-        _refreshLateAndFarLevelsOriginal!.Invoke(self);
+        s_refreshLateAndFarLevelsOriginal!.Invoke(self);
     }
 
     private static void SyncExpandedStreaming(RGameRI gri, WorldInfo originator)
@@ -437,11 +437,6 @@ public sealed class SplitScreenStreaming : Script
             return false;
         }
 
-        if (pawn.PlayerController is not RPlayerController pc)
-        {
-            return false;
-        }
-
-        return pc.GetMultiplayerIndex() != 0;
+        return pawn.PlayerController is RPlayerController pc && pc.GetMultiplayerIndex() != 0;
     }
 }

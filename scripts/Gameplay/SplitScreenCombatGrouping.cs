@@ -399,9 +399,8 @@ public static class SplitScreenCombatGrouping
 
     private static bool IsPlayerStillInGroup(RPawnPlayer player, List<RPawnVillain> group)
     {
-        return HasAssignedVillains(player, group) && player?.CurrentPylon == null
-            ? true
-            : IsPlayerLinkedToGroup(player, group);
+        return (HasAssignedVillains(player, group) && player?.CurrentPylon == null)
+            || IsPlayerLinkedToGroup(player, group);
     }
 
     private static List<RPawnPlayer> GetActivePlayers(
@@ -639,10 +638,8 @@ public static class SplitScreenCombatGrouping
 
         orderedGroup.Sort(
             (left, right) =>
-            {
-                return ScoreAssignment(right, (RPawnPlayer)right.GetTargetPlayer())
-                    .CompareTo(ScoreAssignment(left, (RPawnPlayer)left.GetTargetPlayer()));
-            }
+                ScoreAssignment(right, (RPawnPlayer)right.GetTargetPlayer())
+                    .CompareTo(ScoreAssignment(left, (RPawnPlayer)left.GetTargetPlayer()))
         );
 
         for (var i = 0; i < orderedGroup.Count; i++)
@@ -661,8 +658,12 @@ public static class SplitScreenCombatGrouping
         for (var i = 0; i < pending.Count; i++)
         {
             var villain = pending[i];
-            var assignedPlayer =
-                ChooseAssignedPlayer(villain, activePlayers, remainingQuota, restrictToQuota: true)
+            var assignedPlayer = ChooseAssignedPlayer(
+                villain,
+                activePlayers,
+                remainingQuota,
+                restrictToQuota: true
+            )
                 ?? ChooseAssignedPlayer(
                     villain,
                     activePlayers,
@@ -715,9 +716,10 @@ public static class SplitScreenCombatGrouping
         RPawnPlayer entrant
     )
     {
-        return entrant == null ? false
-            : GroupContainsVillain(group, sourceVillain) ? true
-            : IsPlayerLinkedToGroup(entrant, group);
+        return entrant != null
+            && (
+                GroupContainsVillain(group, sourceVillain) || IsPlayerLinkedToGroup(entrant, group)
+            );
     }
 
     private static void RebalanceCombatGroup(

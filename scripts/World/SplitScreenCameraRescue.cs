@@ -108,7 +108,13 @@ public class SplitScreenCameraRescue : Script
             var far = Vector3.Distance(cameraLoc, pawnLoc) > FarDistance;
             if (pawnMoved || far)
             {
-                Rescue(i, pc, pawn, camera, pawnMoved ? "frozen while player moved" : "frozen far away");
+                Rescue(
+                    i,
+                    pc,
+                    pawn,
+                    camera,
+                    pawnMoved ? "frozen while player moved" : "frozen far away"
+                );
                 watch = default;
             }
         }
