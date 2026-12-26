@@ -15,6 +15,8 @@ public class SplitScreen : Script
     public TomlTable Options => (TomlTable)Mod.Config["options"];
     public bool UseHorizontalLayout => Convert.ToBoolean(Options["layout_horizontal"]);
     public bool UseLetterboxing => Convert.ToBoolean(Options["letterboxing"]);
+    public bool UseKeyboardPlayer =>
+        Options.TryGetValue("keyboard_player", out var isOn) && Convert.ToBoolean(isOn);
     public float LetterboxAspect =>
         Options.TryGetValue("letterbox_aspect", out var aspect) ? Convert.ToSingle(aspect) : 16f / 9f;
 

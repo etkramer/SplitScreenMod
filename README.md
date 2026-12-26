@@ -19,7 +19,7 @@ Follow these steps to set up the mod for the first time:
 4. Done! Start the game as usual, then press "G" from the menu to add a new player
 
 ## 🎮 Controls
-Like normal the first controller plugged in is used for P1 (auto-swaps with keyboard/mouse), so P2 needs a second controller. Every player can control the main menu and the pause menu.
+Like normal the first controller plugged in is used for P1 (auto-swaps with keyboard/mouse), so P2 needs a second controller. To play with a keyboard and one controller, turn on `keyboard_player` (see Options). Every player can control the main menu and the pause menu.
 
 At the main menu:
 - G: Add a player
@@ -30,7 +30,7 @@ In game:
 - T: Teleport all players to P1 (if you get stuck)
 - Y: Teleport all players to P2 (if you get stuck)
 - V: Toggle ghost (if you get stuck)
-- `[` (left bracket): Swap who is P1 mid-game. Every controller moves up one screen (P2's to P1, P3's to P2... P1's to the last player), so the next person takes over P1's character and screen. With 2 players it simply swaps P1 and P2
+- `[` (left bracket): Swap who is P1 mid-game. Every controller moves up one screen (P2's to P1, P3's to P2... P1's to the last player), so the next person takes over P1's character and screen. With 2 players it simply swaps P1 and P2. With `keyboard_player` on, the keyboard and mouse move along like a controller
 
 ## ⚙️ Options
 Edit `mod.toml` in the mod folder, under `[options]`:
@@ -38,6 +38,7 @@ Edit `mod.toml` in the mod folder, under `[options]`:
 - `layout_horizontal`: split the screen top/bottom (`true`) or side by side (`false`)
 - `letterboxing`: `false` (default) fills each half of the screen with a wider view, with no stretching. `true` adds black bars instead
 - `letterbox_aspect`: shape of each view when letterboxing is on (`1.7778` = 16:9)
+- `keyboard_player`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them. Restart the game after changing it
 - `players`: character and suit for P2, P3 and P4, e.g. `["Playable_Batman", "Beyond"]`. Picking the same character as P1 with a different suit works too. You can also pick these from the main menu with C / V / B
 
 ## 🛠️ Troubleshooting

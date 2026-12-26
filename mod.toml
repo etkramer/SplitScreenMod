@@ -15,6 +15,7 @@ keep_alive = [
 layout_horizontal = true # Whether 2P split screen should prefer a horizontal split
 letterboxing = false # Black bars around 2P views (true) or fill each half with a wider, unstretched view (false)
 letterbox_aspect = 1.7778 # Shape of each letterboxed 2P view (1.7778 = 16:9 unstretched, 2.3333 = 21:9 slightly stretched)
+keyboard_player = false # Give the keyboard and mouse a player of their own (true), or share P1 with the first controller (false)
 players = [
     [
         "Playable_RobinStoryDLC",
