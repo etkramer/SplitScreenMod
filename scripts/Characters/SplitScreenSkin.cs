@@ -20,7 +20,7 @@ public class SplitScreenSkin : Script
     {
         base.OnTick();
 
-        if (SplitScreen.Instance == null || Game.GetEngine().GamePlayers.Count < 2)
+        if (Game.GetEngine().GamePlayers.Count < 2)
         {
             return;
         }
@@ -33,12 +33,11 @@ public class SplitScreenSkin : Script
         }
 
         // Keep each extra player's suit loaded in their own slot, ready for spawn
-        var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
-        for (var i = 0; i < playerConfigs.Count && i + 1 < gri.PlayerCharacters.Count; i++)
+        var players = SplitScreen.Config.Players;
+        for (var i = 0; i < players.Count && i + 1 < gri.PlayerCharacters.Count; i++)
         {
             var slot = gri.PlayerCharacters[i + 1];
-            var playerConfig = (TomlArray)playerConfigs[i]!;
-            var meshName = $"{(string)playerConfig[0]!}_{(string)playerConfig[1]!}";
+            var meshName = players[i].MeshName;
 
             // The game hasn't loaded this player's character yet, or it's already right
             if (slot.MeshData == null || slot.MeshData.Name.ToString() == meshName)
@@ -241,10 +240,8 @@ public class SplitScreenSkin : Script
     // Character an extra player picked in mod.toml, or "" if none
     private static string OwnCharacter(int index)
     {
-        var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
-        return index > 0 && index - 1 < playerConfigs.Count
-            ? (string)((TomlArray)playerConfigs[index - 1]!)[0]!
-            : "";
+        var players = SplitScreen.Config.Players;
+        return index > 0 && index - 1 < players.Count ? players[index - 1].Character : "";
     }
 
     // The suit an extra player picked, when they're a different character from P1
@@ -252,7 +249,7 @@ public class SplitScreenSkin : Script
     private static RAddContentPlayerCharacterMesh? OwnSlotSuit(RPawnPlayer self, out int index)
     {
         index = -1;
-        if (!GameState.IsMultiplayer() || SplitScreen.Instance == null)
+        if (!GameState.IsMultiplayer())
         {
             return null;
         }
@@ -263,12 +260,12 @@ public class SplitScreenSkin : Script
                 ? gameInfo.GetPlayerCharacterIndex(self.Controller)
                 : s_spawningIndex;
 
-        var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
+        var players = SplitScreen.Config.Players;
         if (
             gri == null
             || index <= 0
             || index >= gri.PlayerCharacters.Count
-            || index - 1 >= playerConfigs.Count
+            || index - 1 >= players.Count
         )
         {
             return null;
@@ -285,8 +282,7 @@ public class SplitScreenSkin : Script
             return null;
         }
 
-        var playerConfig = (TomlArray)playerConfigs[index - 1]!;
-        return FindMeshData($"{character}_{(string)playerConfig[1]!}");
+        return FindMeshData($"{character}_{players[index - 1].Suit}");
     }
 
     // The suit an extra player should wear when they're the same character as P1,
@@ -294,7 +290,7 @@ public class SplitScreenSkin : Script
     private static RAddContentPlayerCharacterMesh? ExtraPlayerSuit(RPawnPlayer self, out int index)
     {
         index = -1;
-        if (!GameState.IsMultiplayer() || SplitScreen.Instance == null)
+        if (!GameState.IsMultiplayer())
         {
             return null;
         }
@@ -310,10 +306,10 @@ public class SplitScreenSkin : Script
             return null;
         }
 
-        var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
+        var players = SplitScreen.Config.Players;
         var p1Slot = gri.PlayerCharacters[0];
         var ownSlot = gri.PlayerCharacters[index];
-        if (index - 1 >= playerConfigs.Count)
+        if (index - 1 >= players.Count)
         {
             return null;
         }
@@ -329,8 +325,7 @@ public class SplitScreenSkin : Script
             return null;
         }
 
-        var playerConfig = (TomlArray)playerConfigs[index - 1]!;
-        var suitData = FindMeshData($"{(string)playerConfig[0]!}_{(string)playerConfig[1]!}");
+        var suitData = FindMeshData(players[index - 1].MeshName);
         return suitData == null || suitData == p1Slot.MeshData ? null : suitData;
     }
 

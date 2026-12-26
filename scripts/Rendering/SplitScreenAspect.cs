@@ -42,13 +42,8 @@ public sealed class SplitScreenAspect : Script
 
     private static void ApplyAll()
     {
-        if (SplitScreen.Instance == null)
-        {
-            return;
-        }
-
         var engine = Game.GetEngine();
-        if (engine.GamePlayers.Count < 2 || SplitScreen.Instance.UseLetterboxing)
+        if (engine.GamePlayers.Count < 2 || SplitScreen.Config.UseLetterboxing)
         {
             RestoreSolo();
             return;

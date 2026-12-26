@@ -77,7 +77,7 @@ public sealed class SplitScreenInput : Script
     /// leaves it a player of its own. Solo keeps sharing it with the first controller.
     /// </summary>
     static int ControllerIdShift =>
-        GameState.IsMultiplayer() && SplitScreen.Instance.UseKeyboardPlayer ? 1 : 0;
+        GameState.IsMultiplayer() && SplitScreen.Config.UseKeyboardPlayer ? 1 : 0;
 
     /// <summary>
     /// Only the player with ID 0 can have the keyboard, so everyone else always uses a controller.
