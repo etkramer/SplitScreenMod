@@ -156,6 +156,49 @@ public sealed class SplitScreenHUD : Script
         return self.Init(rpc, extensionName, extensionPath);
     }
 
+    /// <summary>
+    /// Stretches the zoom's black frame to the player's view. The game draws it for a 16:9 screen,
+    /// which leaves black bars in wider or taller views.
+    /// </summary>
+    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetZoomMode))]
+    private static void SetZoomModeRedirect(
+        RHudExtensionGeneral self,
+        bool bEnabled,
+        float HeadAngle
+    )
+    {
+        self.SetZoomMode(bEnabled, HeadAngle);
+
+        if (self.RPC?.Player is not LocalPlayer player)
+        {
+            return;
+        }
+
+        Game.GetGameViewportClient().GetViewportSize(out var viewportSize);
+        var viewSize = player.Size * viewportSize;
+        if (viewSize.X <= 0f || viewSize.Y <= 0f)
+        {
+            return;
+        }
+
+        // The HUD's 4:3 stage is fitted inside the view, so a wide view shows more of it
+        // sideways and a tall one more of it vertically
+        const float stageAspect = 4f / 3f;
+        const float frameAspect = 16f / 9f;
+        var aspect = viewSize.X / viewSize.Y;
+        var scaleX = Math.Max(aspect, stageAspect) / frameAspect;
+        var scaleY = Math.Max(stageAspect / aspect, 1f);
+
+        // Solo too, or P1 would keep the split-screen scale after the others leave
+        var movie = self.HostMovie;
+        var frame = $"{self.LocalRootString}.HUD.Contents.ZoomGizmo";
+        movie.SetVariableNumber($"{frame}._xscale", 100f * scaleX);
+        movie.SetVariableNumber($"{frame}._yscale", 100f * scaleY);
+
+        // The clip's origin is 253.4 below the middle of the frame, so move it to keep that centred
+        movie.SetVariableNumber($"{frame}._y", 253.4f * scaleY - 1.3f);
+    }
+
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.CreateBaseHud))]
     private static void CreateBaseHudRedirect(RPlayerController self)
     {
