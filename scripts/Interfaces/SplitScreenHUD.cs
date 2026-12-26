@@ -4,7 +4,7 @@ using BmSDK.BmGame;
 using BmSDK.Engine;
 using BmSDK.GFxUI;
 
-namespace Etkramer.SplitScreen.Rendering;
+namespace Etkramer.SplitScreen.Interfaces;
 
 // Fixes a bug where P2 doesn't have any HUD
 [Script]
