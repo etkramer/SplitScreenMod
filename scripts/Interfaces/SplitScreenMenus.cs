@@ -78,6 +78,16 @@ public sealed class SplitScreenMenus : Script
     }
 
     /// <summary>
+    /// Opens the map, or the goals of a predator challenge, through P1.
+    /// </summary>
+    /// <remarks>
+    /// The game does this itself if RGameRI.IsMultiplayer() is true, but <see cref="SplitScreen"/>
+    /// forces that to false.
+    /// </remarks>
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
+    static void OpenLevelUpOrMapRedirect(RPlayerController self) => P1?.OpenLevelUpOrMap();
+
+    /// <summary>
     /// Lets P1 pause for everyone. The game blocks pausing until DelayLiveChecking reaches 0, but only
     /// counts it down for P1.
     /// </summary>
@@ -101,16 +111,6 @@ public sealed class SplitScreenMenus : Script
             p1.OpenPauseMovie(screen, forcePause);
         }
     }
-
-    /// <summary>
-    /// Opens the map, or the goals of a predator challenge, through P1.
-    /// </summary>
-    /// <remarks>
-    /// The game does this itself if RGameRI.IsMultiplayer() is true, but <see cref="SplitScreen"/>
-    /// forces that to false.
-    /// </remarks>
-    [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
-    static void OpenLevelUpOrMapRedirect(RPlayerController self) => P1?.OpenLevelUpOrMap();
 
     /// <summary>
     /// Turns the black-and-white pause effect on for everyone. Every player has their own, and the
