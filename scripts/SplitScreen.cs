@@ -42,12 +42,10 @@ public class SplitScreen : Script
                 var gameViewport = Game.GetGameViewportClient();
                 var error = new FString();
 
-                // P1 can come back from a game with another controller than 0
-                var controllerId = 0;
-                while (engine.GamePlayers.Any(player => player.ControllerId == controllerId))
-                {
-                    controllerId++;
-                }
+                // The first free one, since P1 can come back from a game with another controller than 0
+                var controllerId = Enumerable
+                    .Range(0, engine.GamePlayers.Count + 1)
+                    .First(id => engine.GamePlayers.All(player => player.ControllerId != id));
 
                 var newPlayer = gameViewport.CreatePlayer(
                     controllerId,

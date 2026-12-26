@@ -3,143 +3,158 @@ using BmSDK;
 using BmSDK.BmGame;
 using Etkramer.SplitScreen.Native;
 
-namespace Etkramer.SplitScreen;
+namespace Etkramer.SplitScreen.Interfaces;
 
 /// <summary>
-/// Lets every player control the menus. Each player's input already reaches the focused
-/// Scaleform movie, but the game drops all keys that aren't from P1's controller.
+/// Lets every player open and control the menus, and shows the pause effect on every screen.
+/// The game only expects P1 to do so.
 /// </summary>
+/// <remarks>
+/// A menu always closes through P1's controller, even if another one opened it. The game would then
+/// stay paused, so the redirects here open every menu through P1.
+/// </remarks>
 [Script]
 public sealed class SplitScreenMenus : Script
 {
-    // FGFxEngine::InputKey, the private overload that sends a key to one movie
-    private static readonly IntPtr InputKeyOffset = GameBuild.Offset(
-        epic: 0x745600,
-        steam: 0x7440B0
-    );
+    static RPlayerController? P1 => Game.GetEngine().GamePlayers[0]?.Actor as RPlayerController;
 
+    /// <summary>
+    /// The players to copy P1's pause effect to. Empty for anyone but P1, because copying it calls the
+    /// same redirect again for each of them.
+    /// </summary>
+    static IEnumerable<RPlayerController> GetOthersIfP1(RPlayerController self) =>
+        self == P1
+            ? Game.GetEngine()
+                .GamePlayers.Skip(1)
+                .Select(player => player?.Actor)
+                .OfType<RPlayerController>()
+            : [];
+
+    /// <summary>
+    /// The private overload of FGFxEngine::InputKey, which sends a key to one Scaleform movie.
+    /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
-    private delegate int InputKeyDelegate(
+    delegate int InputKeyDelegate(
         IntPtr self,
         int controllerId,
         IntPtr focusMovie,
-        int keyIndex,
-        int keyNumber,
+        FName key,
         int inputEvent
     );
 
-    private static InputKeyDelegate? s_inputKeyBase;
+    static InputKeyDelegate? s_inputKeyBase;
 
     public override void Main()
     {
-        s_inputKeyBase = DetourUtil.NewDetour<InputKeyDelegate>(InputKeyOffset, InputKeyDetour);
-        base.Main();
+        s_inputKeyBase = DetourUtil.NewDetour<InputKeyDelegate>(
+            GameBuild.Offset(epic: 0x745600, steam: 0x7440B0),
+            InputKeyDetour
+        );
     }
 
-    private static int InputKeyDetour(
+    /// <summary>
+    /// Passes every player's keys off as P1's. They already reach the open menu, but Rocksteady
+    /// added a check that drops all keys from other controllers.
+    /// </summary>
+    static int InputKeyDetour(
         IntPtr self,
         int controllerId,
         IntPtr focusMovie,
-        int keyIndex,
-        int keyNumber,
+        FName key,
         int inputEvent
     )
     {
-        // Controllers without a player are left alone: "Press Start" can still bind them to P1
+        // Controllers without a player keep their ID, so that "Press Start" can still bind them to P1
         var players = Game.GetEngine().GamePlayers;
-        for (var i = 1; i < players.Count; i++)
-        {
-            if (players[i]?.ControllerId == controllerId)
-            {
-                controllerId = players[0].ControllerId;
-                break;
-            }
-        }
+        var hasPlayer = players.Any(player => player?.ControllerId == controllerId);
 
-        return s_inputKeyBase!(self, controllerId, focusMovie, keyIndex, keyNumber, inputEvent);
+        return s_inputKeyBase!(
+            self,
+            hasPlayer ? players[0].ControllerId : controllerId,
+            focusMovie,
+            key,
+            inputEvent
+        );
     }
 
-    // Only P1's controller counts down DelayLiveChecking, which blocks pausing until it's 0
+    /// <summary>
+    /// Lets P1 pause for everyone. The game blocks pausing until DelayLiveChecking reaches 0, but only
+    /// counts it down for P1.
+    /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.ActualPause))]
-    private static void ActualPauseRedirect(RPlayerController self)
-    {
-        (GetOtherPlayersP1(self) ?? self).ActualPause();
-    }
+    static void ActualPauseRedirect(RPlayerController self) => (P1 ?? self).ActualPause();
 
-    // The pause menu always closes through P1's controller, so it has to be opened there too.
-    // Otherwise the game stays paused.
+    /// <summary>
+    /// Opens the pause menu through P1 when the game skips <see cref="RPlayerController.ActualPause"/>,
+    /// for example because its window lost focus.
+    /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenPauseMovie))]
-    private static void OpenPauseMovieRedirect(
-        RPlayerController self,
-        FString Screen,
-        bool bForcePause
-    )
+    static void OpenPauseMovieRedirect(RPlayerController self, FString screen, bool forcePause)
     {
-        var p1 = GetOtherPlayersP1(self);
-        if (p1 is null)
+        if (P1 is not { } p1 || self == p1)
         {
-            self.OpenPauseMovie(Screen, bForcePause);
+            self.OpenPauseMovie(screen, forcePause);
         }
-        else if (p1.PauseMenuMovie is null && !p1.bIsDying)
+        // The caller only checked its own controller, which never has a menu open
+        else if (p1 is { PauseMenuMovie: null, bIsDying: false })
         {
-            p1.OpenPauseMovie(Screen, bForcePause);
+            p1.OpenPauseMovie(screen, forcePause);
         }
     }
 
-    // The map and the predator challenge status also close through P1. The game forwards other
-    // players itself, but only if RGameRI.IsMultiplayer() is true, which SplitScreen disables.
+    /// <summary>
+    /// Opens the map, or the goals of a predator challenge, through P1.
+    /// </summary>
+    /// <remarks>
+    /// The game does this itself if RGameRI.IsMultiplayer() is true, but <see cref="SplitScreen"/>
+    /// forces that to false.
+    /// </remarks>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
-    private static void OpenLevelUpOrMapRedirect(RPlayerController self) =>
-        (GetOtherPlayersP1(self) ?? self).OpenLevelUpOrMap();
+    static void OpenLevelUpOrMapRedirect(RPlayerController self) => (P1 ?? self).OpenLevelUpOrMap();
 
+    /// <summary>
+    /// Turns the black-and-white pause effect on for everyone. Every player has their own, and the
+    /// game only turns on P1's.
+    /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.StartPausePP))]
-    private static void StartPausePPRedirect(RPlayerController self)
+    static void StartPausePPRedirect(RPlayerController self)
     {
         self.StartPausePP();
-        foreach (var other in GetP1sOtherPlayers(self))
+        foreach (var other in GetOthersIfP1(self))
         {
             other.StartPausePP();
         }
     }
 
+    /// <summary>
+    /// Fades the effect from <see cref="StartPausePPRedirect"/> out again for everyone.
+    /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.StopPausePP))]
-    private static void StopPausePPRedirect(RPlayerController self, bool bKeepHUDEffect)
+    static void StopPausePPRedirect(RPlayerController self, bool keepHudEffect)
     {
-        self.StopPausePP(bKeepHUDEffect);
-        foreach (var other in GetP1sOtherPlayers(self))
+        self.StopPausePP(keepHudEffect);
+        foreach (var other in GetOthersIfP1(self))
         {
-            other.StopPausePP(bKeepHUDEffect);
+            other.StopPausePP(keepHudEffect);
         }
     }
 
-    // Called right after the brightness option hides or restores the pause effect for P1
+    /// <summary>
+    /// Hides the pause effect on every screen while the brightness option is selected, so that players
+    /// can judge the real picture.
+    /// </summary>
+    /// <remarks>
+    /// The menu changes the strength of P1's effect directly, which can't be redirected. It always
+    /// calls this function right after.
+    /// </remarks>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.SetCalibrationState))]
-    private static void SetCalibrationStateRedirect(RPlayerController self, bool bState)
+    static void SetCalibrationStateRedirect(RPlayerController self, bool state)
     {
-        self.SetCalibrationState(bState);
-        foreach (var other in GetP1sOtherPlayers(self))
+        self.SetCalibrationState(state);
+        foreach (var other in GetOthersIfP1(self))
         {
             other.CartoonPP.SetValForScalarOne(self.CartoonPP.ScalarOneVal);
             other.CartoonPP.Update(0f);
         }
     }
-
-    /// <summary>
-    /// The other players' controllers if <paramref name="self"/> is P1's, otherwise empty.
-    /// </summary>
-    private static IEnumerable<RPlayerController> GetP1sOtherPlayers(RPlayerController self)
-    {
-        var players = Game.GetEngine().GamePlayers;
-        return self == players[0]?.Actor
-            ? players.Skip(1).Select(player => player?.Actor).OfType<RPlayerController>()
-            : [];
-    }
-
-    /// <summary>P1's controller if <paramref name="self"/> is another player's, otherwise null.</summary>
-    private static RPlayerController? GetOtherPlayersP1(RPlayerController self) =>
-        GameState.IsMultiplayer()
-        && Game.GetEngine().GamePlayers[0]?.Actor is RPlayerController p1
-        && self != p1
-            ? p1
-            : null;
 }

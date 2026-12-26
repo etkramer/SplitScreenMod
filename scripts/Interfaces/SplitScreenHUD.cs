@@ -68,23 +68,29 @@ public sealed class SplitScreenHUD : Script
         base.OnTick();
     }
 
-    // DrawTransition hides the HUD behind menus, but only for P1. It also runs while paused,
-    // unlike OnTick.
+    /// <summary>
+    /// Hides every player's HUD behind menus, or it would stand out in color against the pause effect.
+    /// The game does this here too, but only for P1.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="OnTick"/> wouldn't work, since it doesn't run while the game is paused.
+    /// </remarks>
     [Redirect(typeof(RGFxGameViewportClient), nameof(RGFxGameViewportClient.DrawTransition))]
-    private static void DrawTransitionRedirect(RGFxGameViewportClient self, Canvas Canvas)
+    private static void DrawTransitionRedirect(RGFxGameViewportClient self, Canvas canvas)
     {
-        self.DrawTransition(Canvas);
+        self.DrawTransition(canvas);
 
         var players = Game.GetEngine().GamePlayers;
-        if (players.Count < 2 || players[0]?.Actor is not RPlayerController p1)
+        if (!GameState.IsMultiplayer() || players[0]?.Actor is not RPlayerController p1)
         {
             return;
         }
 
-        var isMenuOpen = p1.PauseMenuMovie != null || p1.BackScreenMovie != null || p1.bGFxHideHUD;
+        // bGFxHideHUD is set while the goals of a predator challenge are open
+        var isVisible = p1 is { PauseMenuMovie: null, BackScreenMovie: null, bGFxHideHUD: false };
         for (var i = 1; i < players.Count; i++)
         {
-            (players[i]?.Actor as RPlayerController)?.HudMovieNew?.UpdateHudVisibility(!isMenuOpen);
+            (players[i]?.Actor as RPlayerController)?.HudMovieNew?.UpdateHudVisibility(isVisible);
         }
     }
 
