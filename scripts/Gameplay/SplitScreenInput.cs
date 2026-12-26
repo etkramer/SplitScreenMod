@@ -1,36 +1,32 @@
 using System.Runtime.InteropServices;
 using BmSDK;
 using BmSDK.Engine;
+using BmSDK.GFxUI;
 using Etkramer.SplitScreen.Native;
 
 namespace Etkramer.SplitScreen.Gameplay;
 
 /// <summary>
-/// Gives the keyboard and mouse a player of their own if <c>keyboard_player</c> is on in mod.toml, and
-/// tracks for each player whether they use a controller.
+/// Lets one player use the keyboard while the others use controllers. The game shares the keyboard and
+/// the first controller between them, and expects only one of the two to be in use at a time.
 /// </summary>
 /// <remarks>
-/// The game sends the keyboard, the mouse and the first controller to the player with controller ID 0.
-/// Moving every controller up one ID leaves that player with only the keyboard and mouse.
-/// <para>
-/// The game also has a single flag for whether a controller is in use, which every key from any player
-/// sets. With one player on the keyboard and another on a controller it kept changing, and every change
-/// made the HUD swap its button icons, which caused stutters.
-/// </para>
+/// It remembers which one in a single flag that every key from any player sets. With players on
+/// different devices it kept changing, and each time the HUD swapped its button icons and stuttered.
+/// The detours here therefore answer for each player separately.
 /// </remarks>
 [Script]
-public sealed unsafe class SplitScreenInput : Script
+public sealed class SplitScreenInput : Script
 {
     /// <summary>
-    /// The size of FJoystickInfo, and where its ControllerId is.
+    /// What the game knows about a controller. Only the ID of the player it belongs to matters here.
     /// </summary>
-    const int JoystickSize = 508;
-    const int ControllerIdOffset = 8;
-
-    /// <summary>
-    /// UWindowsClient::Joysticks, a TArray with an entry for each controller slot.
-    /// </summary>
-    static readonly IntPtr s_joysticksOffset = GameBuild.Offset(epic: 0x12A3B10, steam: 0x12B90B0);
+    [StructLayout(LayoutKind.Explicit, Size = 508)]
+    struct FJoystickInfo
+    {
+        [FieldOffset(8)]
+        public int ControllerId;
+    }
 
     /// <summary>
     /// UGameViewportClient::GetForceFeedbackManager, which finds the rumble of the player with this ID.
@@ -41,7 +37,7 @@ public sealed unsafe class SplitScreenInput : Script
     static GetForceFeedbackManagerDelegate? s_getForceFeedbackManagerBase;
 
     /// <summary>
-    /// The public overload of FGFxEngine::InputKey, which gets every key first and sets the shared flag.
+    /// The public overload of FGFxEngine::InputKey, which gets every key and sets the shared flag.
     /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
     delegate int InputKeyDelegate(
@@ -49,50 +45,47 @@ public sealed unsafe class SplitScreenInput : Script
         int controllerId,
         FName key,
         int inputEvent,
-        int amountDepressed,
-        int isGamepad
+        float amountDepressed,
+        bool isGamepad
     );
 
     static InputKeyDelegate? s_inputKeyBase;
 
     /// <summary>
-    /// Copies the shared flag to P1's PlayerInput. Called every frame. The name is ours.
+    /// Copies the shared flag to P1's PlayerInput every frame. The name isn't original.
     /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    delegate int CopyUsingGamepadDelegate(int isUsingGamepad);
+    delegate void CopyUsingGamepadDelegate(bool isUsingGamepad);
 
     static CopyUsingGamepadDelegate? s_copyUsingGamepadBase;
 
     /// <summary>
-    /// UGFxMoviePlayer::UpdateGamePadStatus, which picks a movie's button icons. Called every frame.
+    /// UGFxMoviePlayer::UpdateGamePadStatus, which passes the shared flag to a movie every frame.
     /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
-    delegate int UpdateGamePadStatusDelegate(IntPtr self, int isUsingGamepad);
+    delegate void UpdateGamePadStatusDelegate(IntPtr self, bool isUsingGamepad);
 
     static UpdateGamePadStatusDelegate? s_updateGamePadStatusBase;
 
     /// <summary>
-    /// GFxMoviePlayer.LocalPlayerOwnerIndex
-    /// </summary>
-    const int MovieOwnerOffset = 192;
-
-    /// <summary>
-    /// Whether the last key with controller ID 0 came from a controller.
+    /// Whether the player with controller ID 0 last used a controller instead of the keyboard.
     /// </summary>
     static bool s_isFirstIdOnGamepad;
 
     int _lastShift;
 
     /// <summary>
-    /// How many IDs the controllers are moved up. Always 0 in solo, where the game swaps between the
-    /// keyboard and the controller.
+    /// How many IDs to move the controllers up by. The keyboard always has ID 0, so moving them by one
+    /// leaves it a player of its own. Solo keeps sharing it with the first controller.
     /// </summary>
     static int ControllerIdShift =>
-        GameState.IsMultiplayer()
-        && SplitScreen.Instance.Options.TryGetValue("keyboard_player", out var isOn)
-        && Convert.ToBoolean(isOn)
-            ? 1
-            : 0;
+        GameState.IsMultiplayer() && SplitScreen.Instance.UseKeyboardPlayer ? 1 : 0;
+
+    /// <summary>
+    /// Only the player with ID 0 can have the keyboard, so everyone else always uses a controller.
+    /// </summary>
+    static bool IsUsingGamepad(LocalPlayer player) =>
+        player.ControllerId != 0 || s_isFirstIdOnGamepad;
 
     public override void Main()
     {
@@ -114,66 +107,70 @@ public sealed unsafe class SplitScreenInput : Script
         );
     }
 
+    /// <summary>
+    /// Moves the controllers when players join or leave. Runs every tick, since the game can reset the ID
+    /// of a controller when it registers it.
+    /// </summary>
     public override void OnTick()
     {
         var shift = ControllerIdShift;
-        SetControllerIds(shift);
 
-        // After a swap, P1 can go back to solo with an ID that neither the keyboard nor their controller has
-        if (_lastShift > shift)
+        // UWindowsClient::Joysticks, which has an entry for each controller slot
+        var address = MemUtil.GetIntPointer(GameBuild.Offset(epic: 0x12A3B10, steam: 0x12B90B0));
+        var joysticks = MarshalUtil.ToManaged<TArray<FJoystickInfo>>(address).AsSpan();
+        for (var slot = 0; slot < joysticks.Length; slot++)
         {
-            Game.GetEngine().GamePlayers[0].ControllerId = 0;
+            joysticks[slot].ControllerId = slot + shift;
+        }
+
+        // P1 can have any ID after "Press Start" or a swap
+        if (shift != _lastShift)
+        {
+            var players = Game.GetEngine().GamePlayers;
+            for (var i = 0; i < players.Count; i++)
+            {
+                players[i].ControllerId = i;
+            }
         }
         _lastShift = shift;
     }
 
-    public override void OnUnload() => SetControllerIds(0);
-
-    static void SetControllerIds(int shift)
-    {
-        var joysticks = MemUtil.GetPointer<IntPtr>(s_joysticksOffset);
-        var count = (int)joysticks[1];
-        for (var slot = 0; slot < count; slot++)
-        {
-            *(int*)(joysticks[0] + slot * JoystickSize + ControllerIdOffset) = slot + shift;
-        }
-    }
-
     /// <summary>
-    /// Sends rumble to the controller of the player it's for. The game passes the controller's slot here
-    /// instead of its ID.
+    /// Sends rumble to the right controller. The game asks for it by slot instead of ID, so it would
+    /// miss the shift.
     /// </summary>
     static IntPtr GetForceFeedbackManagerDetour(IntPtr self, int slot) =>
         s_getForceFeedbackManagerBase!(self, slot + ControllerIdShift);
 
     /// <summary>
-    /// Only the player with ID 0 can have the keyboard, so everyone else always uses a controller.
+    /// Remembers the device of the only player who can switch between two.
     /// </summary>
-    static bool IsUsingGamepad(LocalPlayer player) =>
-        player.ControllerId != 0 || s_isFirstIdOnGamepad;
-
     static int InputKeyDetour(
         IntPtr self,
         int controllerId,
         FName key,
         int inputEvent,
-        int amountDepressed,
-        int isGamepad
+        float amountDepressed,
+        bool isGamepad
     )
     {
         if (controllerId == 0)
         {
-            s_isFirstIdOnGamepad = isGamepad != 0;
+            s_isFirstIdOnGamepad = isGamepad;
         }
 
         return s_inputKeyBase!(self, controllerId, key, inputEvent, amountDepressed, isGamepad);
     }
 
-    static int CopyUsingGamepadDetour(int isUsingGamepad)
+    /// <summary>
+    /// Sets every player's own device, which also affects their camera and aiming.
+    /// </summary>
+    static void CopyUsingGamepadDetour(bool isUsingGamepad)
     {
         if (!GameState.IsMultiplayer())
         {
-            return s_copyUsingGamepadBase!(isUsingGamepad);
+            s_copyUsingGamepadBase!(isUsingGamepad);
+            return;
         }
 
         foreach (var player in Game.GetEngine().GamePlayers)
@@ -183,25 +180,24 @@ public sealed unsafe class SplitScreenInput : Script
                 input.bUsingGamepad = IsUsingGamepad(player);
             }
         }
-
-        // The game ignores the result
-        return 0;
     }
 
-    static int UpdateGamePadStatusDetour(IntPtr self, int isUsingGamepad)
+    /// <summary>
+    /// Shows the button icons for the device of the player that the movie belongs to.
+    /// </summary>
+    static unsafe void UpdateGamePadStatusDetour(IntPtr self, bool isUsingGamepad)
     {
-        var players = Game.GetEngine().GamePlayers;
-        var owner = *(int*)(self + MovieOwnerOffset);
+        var movie = MarshalUtil.ToManaged<GFxMoviePlayer>(&self);
         if (
-            players.Count > 1
-            && owner >= 0
-            && owner < players.Count
-            && players[owner] is { } player
+            GameState.IsMultiplayer()
+            && movie is not null
+            && Game.GetEngine().GamePlayers.ElementAtOrDefault(movie.LocalPlayerOwnerIndex)
+                is { } player
         )
         {
-            isUsingGamepad = IsUsingGamepad(player) ? 1 : 0;
+            isUsingGamepad = IsUsingGamepad(player);
         }
 
-        return s_updateGamePadStatusBase!(self, isUsingGamepad);
+        s_updateGamePadStatusBase!(self, isUsingGamepad);
     }
 }
