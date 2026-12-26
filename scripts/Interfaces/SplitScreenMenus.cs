@@ -92,6 +92,49 @@ public sealed class SplitScreenMenus : Script
     private static void OpenLevelUpOrMapRedirect(RPlayerController self) =>
         (GetOtherPlayersP1(self) ?? self).OpenLevelUpOrMap();
 
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.StartPausePP))]
+    private static void StartPausePPRedirect(RPlayerController self)
+    {
+        self.StartPausePP();
+        foreach (var other in GetP1sOtherPlayers(self))
+        {
+            other.StartPausePP();
+        }
+    }
+
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.StopPausePP))]
+    private static void StopPausePPRedirect(RPlayerController self, bool bKeepHUDEffect)
+    {
+        self.StopPausePP(bKeepHUDEffect);
+        foreach (var other in GetP1sOtherPlayers(self))
+        {
+            other.StopPausePP(bKeepHUDEffect);
+        }
+    }
+
+    // Called right after the brightness option hides or restores the pause effect for P1
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.SetCalibrationState))]
+    private static void SetCalibrationStateRedirect(RPlayerController self, bool bState)
+    {
+        self.SetCalibrationState(bState);
+        foreach (var other in GetP1sOtherPlayers(self))
+        {
+            other.CartoonPP.SetValForScalarOne(self.CartoonPP.ScalarOneVal);
+            other.CartoonPP.Update(0f);
+        }
+    }
+
+    /// <summary>
+    /// The other players' controllers if <paramref name="self"/> is P1's, otherwise empty.
+    /// </summary>
+    private static IEnumerable<RPlayerController> GetP1sOtherPlayers(RPlayerController self)
+    {
+        var players = Game.GetEngine().GamePlayers;
+        return self == players[0]?.Actor
+            ? players.Skip(1).Select(player => player?.Actor).OfType<RPlayerController>()
+            : [];
+    }
+
     /// <summary>P1's controller if <paramref name="self"/> is another player's, otherwise null.</summary>
     private static RPlayerController? GetOtherPlayersP1(RPlayerController self) =>
         GameState.IsMultiplayer()
