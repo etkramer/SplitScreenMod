@@ -69,7 +69,7 @@ public class SplitScreen : Script
 
                 // Remove the most recently added player, never P1
                 var gameViewport = Game.GetGameViewportClient();
-                gameViewport.RemovePlayer(engine.GamePlayers[engine.GamePlayers.Count - 1]);
+                gameViewport.RemovePlayer(engine.GamePlayers[^1]);
             }
         }
         else
@@ -207,8 +207,7 @@ public class SplitScreen : Script
             if (Instance.UseLetterboxing)
             {
                 // Width of a box with the configured aspect at half screen height
-                var viewportSize = new Vector2();
-                self.GetViewportSize(out viewportSize);
+                self.GetViewportSize(out var viewportSize);
                 var screenAspect = viewportSize.X / viewportSize.Y;
                 var width =
                     float.IsFinite(screenAspect) && screenAspect > 0f
@@ -336,12 +335,6 @@ public class SplitScreen : Script
             return false;
         }
 
-        var splitIndex = 0;
-        if (self.IsSplitscreenPlayer(out splitIndex))
-        {
-            return splitIndex == 0;
-        }
-
-        return true;
+        return !self.IsSplitscreenPlayer(out var splitIndex) || splitIndex == 0;
     }
 }

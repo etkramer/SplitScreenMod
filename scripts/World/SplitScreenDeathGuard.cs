@@ -37,7 +37,7 @@ public class SplitScreenDeathGuard : Script
         }
 
         var cause = damageType?.Name.ToString() ?? "none";
-        var reason = index > 0 ? RescueReason(self, cause) : null;
+        var reason = index > 0 ? RescueReason(cause) : null;
         Debug.Log(
             $"SplitScreenDeathGuard: P{index + 1} died: cause={cause}, killer={killer?.Name.ToString() ?? "none"}, "
                 + $"{Describe(self)}{(reason != null ? $"; saving them ({reason})" : "")}"
@@ -404,7 +404,7 @@ public class SplitScreenDeathGuard : Script
     }
 
     // Why an extra player's death should be undone, or null to let it happen
-    private static string? RescueReason(Pawn pawn, string cause)
+    private static string? RescueReason(string cause)
     {
         var players = Game.GetEngine().GamePlayers;
         if (players[0]?.Actor is RPlayerController p1)

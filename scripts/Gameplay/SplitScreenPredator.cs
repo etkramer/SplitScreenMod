@@ -142,8 +142,7 @@ public sealed class SplitScreenPredator : Script
         // --- Pre-processing: ensure every controller has an alert for each extra player ---
         for (var p = 1; p < engine.GamePlayers.Count; p++)
         {
-            var pawn = engine.GamePlayers[p]?.Actor?.Pawn as RPawnPlayer;
-            if (pawn == null || pawn.Health <= 0)
+            if (engine.GamePlayers[p]?.Actor?.Pawn is not RPawnPlayer pawn || pawn.Health <= 0)
             {
                 continue;
             }
@@ -174,8 +173,7 @@ public sealed class SplitScreenPredator : Script
         var gri = Game.GetGameRI();
         for (var p = 1; p < engine.GamePlayers.Count; p++)
         {
-            var pawn = engine.GamePlayers[p]?.Actor?.Pawn as RPawnPlayer;
-            if (pawn == null || pawn.Health <= 0)
+            if (engine.GamePlayers[p]?.Actor?.Pawn is not RPawnPlayer pawn || pawn.Health <= 0)
             {
                 continue;
             }

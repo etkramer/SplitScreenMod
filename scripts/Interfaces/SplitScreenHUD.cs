@@ -32,13 +32,11 @@ public sealed class SplitScreenHUD : Script
         }
 
         var gameViewport = Game.GetGameViewportClient();
-        var viewportSize = new Vector2();
-        gameViewport.GetViewportSize(out viewportSize);
+        gameViewport.GetViewportSize(out var viewportSize);
 
         foreach (var player in engine.GamePlayers)
         {
-            var controller = player.Actor as RPlayerController;
-            if (controller == null)
+            if (player.Actor is not RPlayerController controller)
             {
                 continue;
             }
@@ -118,7 +116,7 @@ public sealed class SplitScreenHUD : Script
         // Run original first.
         self.Init(locPlay);
 
-        if (!s_hasEnteredGame || !(self is RGFxMovieHudExtendable))
+        if (!s_hasEnteredGame || self is not RGFxMovieHudExtendable)
         {
             return;
         }
@@ -131,8 +129,7 @@ public sealed class SplitScreenHUD : Script
 
         self.RPC = rpc;
 
-        var splitIndex = 0;
-        if (rpc.IsSplitscreenPlayer(out splitIndex))
+        if (rpc.IsSplitscreenPlayer(out var splitIndex))
         {
             self.iSplitscreenIndex = splitIndex;
             self.SetViewportSplitscreenIndex(0);
@@ -208,7 +205,7 @@ public sealed class SplitScreenHUD : Script
         if (
             !TryGetSplitHudContext(
                 self,
-                out var splitIndex,
+                out _,
                 out var multiplayerIndex,
                 out var localPlayer,
                 out var gri,

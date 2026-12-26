@@ -55,13 +55,13 @@ public sealed class SplitScreenRenderingDOF : Script
         Vector2 sampleMaskMax
     );
 
-    private static RockDOFBlurDelegate? _dofBlurOriginal;
+    private static RockDOFBlurDelegate? s_dofBlurOriginal;
 
     public override void Main()
     {
         PatchBloomForSplitScreen();
 
-        _dofBlurOriginal = DetourUtil.NewDetour<RockDOFBlurDelegate>(
+        s_dofBlurOriginal = DetourUtil.NewDetour<RockDOFBlurDelegate>(
             RockDOFBlurOffset,
             DOFBlurDetour
         );
@@ -140,7 +140,7 @@ public sealed class SplitScreenRenderingDOF : Script
         Vector2 sampleMaskMax
     )
     {
-        _dofBlurOriginal!.Invoke(
+        s_dofBlurOriginal!.Invoke(
             view,
             clearBuffer,
             dofActive,

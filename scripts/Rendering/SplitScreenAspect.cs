@@ -54,8 +54,7 @@ public sealed class SplitScreenAspect : Script
             return;
         }
 
-        var viewportSize = new Vector2();
-        Game.GetGameViewportClient().GetViewportSize(out viewportSize);
+        Game.GetGameViewportClient().GetViewportSize(out var viewportSize);
         var screenAspect = viewportSize.X / viewportSize.Y;
         if (!float.IsFinite(screenAspect) || screenAspect <= 0f)
         {
