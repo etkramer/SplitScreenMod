@@ -169,12 +169,7 @@ public sealed class SplitScreenHUD : Script
     {
         self.SetZoomMode(bEnabled, HeadAngle);
 
-        var movie = self.HostMovie;
-        if (
-            !GameState.IsMultiplayer()
-            || movie == null
-            || self.RPC?.Player is not LocalPlayer player
-        )
+        if (self.RPC?.Player is not LocalPlayer player)
         {
             return;
         }
@@ -188,12 +183,14 @@ public sealed class SplitScreenHUD : Script
 
         // The HUD's 4:3 stage is fitted inside the view, so a wide view shows more of it
         // sideways and a tall one more of it vertically
-        const float StageAspect = 4f / 3f;
-        const float FrameAspect = 16f / 9f;
+        const float stageAspect = 4f / 3f;
+        const float frameAspect = 16f / 9f;
         var aspect = viewSize.X / viewSize.Y;
-        var scaleX = Math.Max(aspect, StageAspect) / FrameAspect;
-        var scaleY = StageAspect / Math.Min(aspect, StageAspect);
+        var scaleX = Math.Max(aspect, stageAspect) / frameAspect;
+        var scaleY = Math.Max(stageAspect / aspect, 1f);
 
+        // Solo too, or P1 would keep the split-screen scale after the others leave
+        var movie = self.HostMovie;
         var frame = $"{self.LocalRootString}.HUD.Contents.ZoomGizmo";
         movie.SetVariableNumber($"{frame}._xscale", 100f * scaleX);
         movie.SetVariableNumber($"{frame}._yscale", 100f * scaleY);
