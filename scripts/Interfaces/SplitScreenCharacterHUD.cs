@@ -2,7 +2,7 @@ using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
 
-namespace Etkramer.SplitScreen.Rendering;
+namespace Etkramer.SplitScreen.Interfaces;
 
 // An extra player's gadget bar loads their own character's gadgets, but is told to
 // use P1's icon set (e.g. "Icons_BM" for Batman), so P2 as Robin got red question
@@ -29,7 +29,9 @@ public class SplitScreenCharacterHUD : Script
             var ownIcons = $"Icons_{acronym}";
             if (s_logged.Add($"{index}:{ownIcons}"))
             {
-                Debug.Log($"SplitScreenCharacterHUD: P{index + 1} gadget icons {iconName} -> {ownIcons}");
+                Debug.Log(
+                    $"SplitScreenCharacterHUD: P{index + 1} gadget icons {iconName} -> {ownIcons}"
+                );
             }
 
             self.SetGadgetIconName(new FString(ownIcons));
@@ -50,7 +52,10 @@ public class SplitScreenCharacterHUD : Script
         }
 
         var slot = index;
-        if (players[index]?.Actor is Controller controller && Game.GetGameInfo() is RGameInfo gameInfo)
+        if (
+            players[index]?.Actor is Controller controller
+            && Game.GetGameInfo() is RGameInfo gameInfo
+        )
         {
             slot = gameInfo.GetPlayerCharacterIndex(controller);
         }

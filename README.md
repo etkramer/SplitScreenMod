@@ -19,7 +19,7 @@ Follow these steps to set up the mod for the first time:
 4. Done! Start the game as usual, then press "G" from the menu to add a new player
 
 ## 🎮 Controls
-Like normal the first controller plugged in is used for P1 (auto-swaps with keyboard/mouse), so P2 needs a second controller.
+Like normal the first controller plugged in is used for P1 (auto-swaps with keyboard/mouse), so P2 needs a second controller. Every player can control the main menu and the pause menu.
 
 At the main menu:
 - G: Add a player

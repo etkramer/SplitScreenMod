@@ -4,7 +4,7 @@ using BmSDK.BmGame;
 using BmSDK.Engine;
 using BmSDK.GFxUI;
 
-namespace Etkramer.SplitScreen.Rendering;
+namespace Etkramer.SplitScreen.Interfaces;
 
 // Fixes a bug where P2 doesn't have any HUD
 [Script]
@@ -66,6 +66,32 @@ public sealed class SplitScreenHUD : Script
         }
 
         base.OnTick();
+    }
+
+    /// <summary>
+    /// Hides every player's HUD behind menus, or it would stand out in color against the pause effect.
+    /// The game does this here too, but only for P1.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="OnTick"/> wouldn't work, since it doesn't run while the game is paused.
+    /// </remarks>
+    [Redirect(typeof(RGFxGameViewportClient), nameof(RGFxGameViewportClient.DrawTransition))]
+    private static void DrawTransitionRedirect(RGFxGameViewportClient self, Canvas canvas)
+    {
+        self.DrawTransition(canvas);
+
+        var players = Game.GetEngine().GamePlayers;
+        if (!GameState.IsMultiplayer() || players[0]?.Actor is not RPlayerController p1)
+        {
+            return;
+        }
+
+        // bGFxHideHUD is set while the goals of a predator challenge are open
+        var isVisible = p1 is { PauseMenuMovie: null, BackScreenMovie: null, bGFxHideHUD: false };
+        for (var i = 1; i < players.Count; i++)
+        {
+            (players[i]?.Actor as RPlayerController)?.HudMovieNew?.UpdateHudVisibility(isVisible);
+        }
     }
 
     // Force the cryptographic sequencer to render as a flat overlay instead of
