@@ -2,7 +2,6 @@
 using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
-using EAspectRatioAxisConstraint = BmSDK.GameObject.EAspectRatioAxisConstraint;
 using ESplitScreenType = BmSDK.Engine.GameViewportClient.ESplitScreenType;
 
 namespace Etkramer.SplitScreen;
@@ -201,11 +200,6 @@ public class SplitScreen : Script
                 p2.Size.X = 0.5f;
                 p2.Origin.X = 0.25f;
             }
-            else
-            {
-                p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-                p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-            }
         }
         // For 2-player vertical, crop to maintain aspect ratio
         else if (
@@ -222,11 +216,6 @@ public class SplitScreen : Script
                 p1.Origin.Y = 0.25f;
                 p2.Size.Y = 0.5f;
                 p2.Origin.Y = 0.25f;
-            }
-            else
-            {
-                p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-                p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
             }
         }
     }
