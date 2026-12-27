@@ -244,7 +244,7 @@ public class SplitScreen : Script
         // Call base for P1
         self.SetPlayerLocation(PC, Pos, Rot, TellPlayerHesMoved, bForSavingOnly);
 
-        // Only saving the spot (e.g. sliding under a gap): nobody moves. Solo: the game already did it
+        // Only saving the spot: SplitScreenDoors brings the others along. Solo: the game already did it
         if (bForSavingOnly || !GameState.IsMultiplayer())
         {
             return;

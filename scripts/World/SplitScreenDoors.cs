@@ -15,7 +15,7 @@ namespace Etkramer.SplitScreen.World;
 public class SplitScreenDoors : Script
 {
     /// <summary>
-    /// Who opened each door that is still waiting for the level behind it to load.
+    /// Who opened each door that is still opening or waiting for the level behind it to load.
     /// </summary>
     private static readonly Dictionary<RLevelTransitionDoorBase, RPlayerController> s_openers = [];
 
@@ -40,7 +40,7 @@ public class SplitScreenDoors : Script
 
         RunAsPlayer(PC, () => self.Interact(PC));
 
-        if (self.IsInState("WaitingForLoad"))
+        if (self.IsInState("WaitingForLoad") || self.IsInState("Entering"))
         {
             s_openers[self] = PC;
         }
@@ -60,7 +60,7 @@ public class SplitScreenDoors : Script
         FName previousStateName
     )
     {
-        if (s_openers.Remove(self, out var opener))
+        if (s_openers.TryGetValue(self, out var opener))
         {
             RunAsPlayer(opener, () => self.BeginState(previousStateName));
         }
@@ -82,6 +82,7 @@ public class SplitScreenDoors : Script
     private static void EnteringEndStateRedirect(RLevelTransitionDoorBase self, FName nextStateName)
     {
         self.EndState(nextStateName);
+        s_openers.Remove(self);
 
         var players = Game.GetEngine().GamePlayers;
         for (var i = 1; i < players.Count; i++)
@@ -90,6 +91,43 @@ public class SplitScreenDoors : Script
             {
                 pc.bOpeningDoor = false;
                 pc.SetInvisibleToHelicopters(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Brings everyone else along once a player has gone through a door or another transition,
+    /// because the game unloads the room they came from.
+    /// </summary>
+    /// <remarks>
+    /// The game always saves as P1 here, no matter who opened the door.
+    /// </remarks>
+    [Redirect(typeof(RLevelTransition), nameof(RLevelTransition.SaveGame))]
+    private static void SaveGameRedirect(
+        RLevelTransition self,
+        RPlayerController PC,
+        float distInFront,
+        bool inFront,
+        RPlayerStartInLevel saveHere
+    )
+    {
+        self.SaveGame(PC, distInFront, inFront, saveHere);
+
+        var opener = self is RLevelTransitionDoorBase door
+            ? s_openers.GetValueOrDefault(door, PC)
+            : PC;
+        if (opener?.CombatPawn is not { } openerPawn)
+        {
+            return;
+        }
+
+        foreach (var player in Game.GetEngine().GamePlayers)
+        {
+            if (player?.Actor is RPlayerController pc && pc != opener && pc.CombatPawn is { } pawn)
+            {
+                pawn.SetLocationIgnoringCollision(openerPawn.Location);
+                pawn.SetRotation(openerPawn.Rotation);
+                pawn.Velocity = default;
             }
         }
     }
