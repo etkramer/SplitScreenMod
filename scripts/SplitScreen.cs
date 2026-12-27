@@ -10,7 +10,7 @@ namespace Etkramer.SplitScreen;
 [Script]
 public class SplitScreen : Script
 {
-    public static SplitScreenConfig Config { get; private set; } = SplitScreenConfig.Parse([]);
+    public static SplitScreenConfig Config { get; private set; } = null!;
 
     public SplitScreen()
     {

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Etkramer.SplitScreen;
 
 /// <summary>The character and suit of an extra player.</summary>
@@ -9,36 +7,61 @@ public sealed record PlayerConfig(string Character, string Suit)
 }
 
 /// <summary>The [options] of mod.toml.</summary>
-public sealed class SplitScreenConfig
+/// <param name="Players">P2, P3 and P4, in that order.</param>
+public sealed record SplitScreenConfig(
+    bool UseHorizontalLayout,
+    bool UseLetterboxing,
+    bool UseKeyboardPlayer,
+    List<PlayerConfig> Players
+)
 {
-    public required bool UseHorizontalLayout { get; init; }
-    public required bool UseLetterboxing { get; init; }
-    public required bool UseKeyboardPlayer { get; init; }
-
-    /// <summary>P2, P3 and P4, in that order.</summary>
-    public required List<PlayerConfig> Players { get; init; }
-
-    /// <summary>Reads a parsed mod.toml. Missing options get their default.</summary>
+    /// <summary>
+    /// Reads a parsed mod.toml. Missing or invalid options are reported and get their default.
+    /// </summary>
     public static SplitScreenConfig Parse(TomlTable toml)
     {
-        var options = Get(toml, "options", new TomlTable());
+        toml.TryGetValue("options", out var value);
+        var options = value as TomlTable ?? [];
 
-        return new()
-        {
-            UseHorizontalLayout = Get(options, "layout_horizontal", true),
-            UseLetterboxing = Get(options, "letterboxing", false),
-            UseKeyboardPlayer = Get(options, "keyboard_player", false),
-            Players =
-            [
-                .. Get(options, "players", new TomlArray())
-                    .Cast<TomlArray>()
-                    .Select(p => new PlayerConfig((string)p[0]!, (string)p[1]!)),
-            ],
-        };
+        return new(
+            UseHorizontalLayout: ReadBool(options, "layout_horizontal", true),
+            UseLetterboxing: ReadBool(options, "letterboxing", false),
+            UseKeyboardPlayer: ReadBool(options, "keyboard_player", false),
+            Players: ReadPlayers(options, "players")
+        );
     }
 
-    private static T Get<T>(TomlTable table, string key, T fallback) =>
-        !table.TryGetValue(key, out var value) ? fallback
-        : value is T typed ? typed
-        : (T)Convert.ChangeType(value, typeof(T), CultureInfo.InvariantCulture);
+    private static bool ReadBool(TomlTable options, string key, bool fallback)
+    {
+        options.TryGetValue(key, out var value);
+        if (value is bool result)
+        {
+            return result;
+        }
+
+        ReportDefault(key);
+        return fallback;
+    }
+
+    // One bad entry rejects the list: the character picker saves by position among the valid ones
+    private static List<PlayerConfig> ReadPlayers(TomlTable options, string key)
+    {
+        options.TryGetValue(key, out var value);
+        var players = (value as TomlArray)?.Select(ParsePlayer).ToList();
+        if (players is { Count: <= 3 } && !players.Contains(null))
+        {
+            return players!;
+        }
+
+        ReportDefault(key);
+        return [];
+    }
+
+    private static PlayerConfig? ParsePlayer(object? entry) =>
+        entry is TomlArray and [string { Length: > 0 } character, string { Length: > 0 } suit]
+            ? new(character, suit)
+            : null;
+
+    private static void ReportDefault(string key) =>
+        Debug.LogError($"'{key}' is missing or invalid in mod.toml, using the default");
 }
