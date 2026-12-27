@@ -1,3 +1,4 @@
+using System.Numerics;
 using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
@@ -63,18 +64,68 @@ public sealed class SplitScreenHUDLayout : Script
     [Redirect(typeof(RHudExtensionExtra), nameof(RHudExtensionExtra.SetReticleScreenLocation))]
     static void SetReticleScreenLocationRedirect(RHudExtensionExtra self, float x, float y)
     {
-        if (GameState.IsMultiplayer() && self.RPC?.Player is LocalPlayer player)
+        if (GameState.IsMultiplayer() && TryGetView(self, out _, out var stageScale))
         {
-            Game.GetGameViewportClient().GetViewportSize(out var viewportSize);
-            var viewSize = player.Size * viewportSize;
-            var stageScale = Math.Min(viewSize.X / 1024f, viewSize.Y / 768f);
-            if (stageScale > 0f)
-            {
-                x /= stageScale;
-                y /= stageScale;
-            }
+            x /= stageScale;
+            y /= stageScale;
         }
 
         self.SetReticleScreenLocation(x, y);
+    }
+
+    /// <summary>
+    /// Keeps the compass at the top of tall views.
+    /// </summary>
+    /// <remarks>
+    /// The HUD never moves the compass or the level-up banner itself.
+    /// </remarks>
+    [Redirect(typeof(RHudExtensionTargets), nameof(RHudExtensionTargets.SetCompassAnglePrivate))]
+    static void SetCompassAnglePrivateRedirect(RHudExtensionTargets self, float compassAngle)
+    {
+        MoveToTop(self, "Contents.Compass", -363f);
+        self.SetCompassAnglePrivate(compassAngle);
+    }
+
+    /// <summary>
+    /// Keeps the level-up banner at the top of tall views.
+    /// </summary>
+    [Redirect(typeof(RHudExtensionHealth), nameof(RHudExtensionHealth.ShowLevelUpTrigger))]
+    static void ShowLevelUpTriggerRedirect(RHudExtensionHealth self, bool show)
+    {
+        MoveToTop(self, "levelup", 73f);
+        self.ShowLevelUpTrigger(show);
+    }
+
+    /// <summary>
+    /// Moves a clip up by the height that a tall view shows above the HUD's stage.
+    /// </summary>
+    /// <param name="originalY">The clip's position in the movie</param>
+    static void MoveToTop(RHudExtension module, string clip, float originalY)
+    {
+        if (TryGetView(module, out var size, out var stageScale))
+        {
+            var heightAbove = (size.Y / stageScale - 768f) / 2f;
+            module.HostMovie.SetVariableNumber(
+                $"{module.LocalRootString}.{clip}._y",
+                originalY - heightAbove
+            );
+        }
+    }
+
+    /// <summary>
+    /// Gets the size of the player's view in pixels, and how many pixels a unit of the HUD's
+    /// 1024x768 stage takes up. The stage is fitted into the view as a whole.
+    /// </summary>
+    static bool TryGetView(RHudExtension module, out Vector2 size, out float stageScale)
+    {
+        size = default;
+        if (module.RPC?.Player is LocalPlayer player)
+        {
+            Game.GetGameViewportClient().GetViewportSize(out var window);
+            size = player.Size * window;
+        }
+
+        stageScale = Math.Min(size.X / 1024f, size.Y / 768f);
+        return stageScale > 0f;
     }
 }
