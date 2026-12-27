@@ -11,7 +11,7 @@ public sealed record PlayerConfig(string Character, string Suit)
 public sealed record SplitScreenConfig(
     bool UseHorizontalLayout,
     bool UseLetterboxing,
-    bool UseKeyboardPlayer,
+    bool FirstControllerPlaysP2,
     List<PlayerConfig> Players
 )
 {
@@ -26,7 +26,7 @@ public sealed record SplitScreenConfig(
         return new(
             UseHorizontalLayout: ReadBool(options, "2p_horizontal_layout", true),
             UseLetterboxing: ReadBool(options, "letterboxing", false),
-            UseKeyboardPlayer: ReadBool(options, "first_controller_plays_p2", false),
+            FirstControllerPlaysP2: ReadBool(options, "first_controller_plays_p2", false),
             Players: ReadPlayers(
                 options,
                 "players",
