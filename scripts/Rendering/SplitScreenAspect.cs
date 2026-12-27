@@ -5,7 +5,7 @@ using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.Rendering;
 
-// Fixes stretched views when letterboxing is off. The engine's CalcSceneView
+// Fixes stretched views that aren't letterboxed. The engine's CalcSceneView
 // (Steam 0x7CA020) builds the projection from the whole window's aspect ratio
 // unless the player camera has bConstrainAspectRatio set, in which case it uses
 // ConstrainedAspectRatio. So in split-screen we constrain each camera to the
@@ -43,7 +43,11 @@ public sealed class SplitScreenAspect : Script
     private static void ApplyAll()
     {
         var engine = Game.GetEngine();
-        if (engine.GamePlayers.Count < 2 || SplitScreen.Config.UseLetterboxing)
+        var playerCount = engine.GamePlayers.Count;
+
+        // Only two views can be letterboxed: the engine blacks out the whole screen if the views
+        // don't form a rectangle together
+        if (playerCount < 2 || (playerCount == 2 && SplitScreen.Config.UseLetterboxing))
         {
             RestoreSolo();
             return;
