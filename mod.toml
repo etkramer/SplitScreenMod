@@ -1,21 +1,36 @@
 name = "Split-Screen Mod"
 description = "Adds support for 4-player split-screen to the game"
 
-[preload]
-packages = [
-    # Skeletons
-    "PDLCIN_B3_Anim2",
-]
-keep_alive = [
-    # Skeletons
-    "Skeletons.Mesh.Batman_Skeleton_Skin",
-]
-
+# Restart the game after changing any of these options.
 [options]
-layout_horizontal = true # Whether 2P split screen should prefer a horizontal split
-letterboxing = false # Black bars around 2P views (true) or fill each half with a wider, unstretched view (false)
-letterbox_aspect = 1.7778 # Shape of each letterboxed 2P view (1.7778 = 16:9 unstretched, 2.3333 = 21:9 slightly stretched)
-keyboard_player = false # Give the keyboard and mouse a player of their own (true), or share P1 with the first controller (false)
+
+# Turn this on if P1 plays on the keyboard and everyone else has a controller:
+#   true  = P1 uses the KBM, P2 gets the first controller
+#   false = P1 gets KBM or the first controller, P2 uses the second
+# P3 and P4 get the next controllers. This changes nothing when you play alone.
+first_controller_plays_p2 = false
+
+# How to split the screen with two players:
+#   true  = top and bottom
+#   false = side by side
+# Three and four players always use the same layout.
+2p_horizontal_layout = true
+
+# How to fit the views on the screen with two players:
+#   true  = add black bars, so each view keeps the shape of the whole screen
+#   false = fill the screen, so views can be wider or narrower than in solo play
+# Neither stretches the image. Three and four players always fill the screen.
+letterboxing = false
+
+# The characters of P2, P3 and P4, in that order. Each entry is a character and
+# a suit, such as ["Playable_Batman", "Beyond"]. "Std" is the default suit.
+# All three entries are required, even if you play with fewer players.
+#
+# Characters: Playable_Batman, Playable_Catwoman, Playable_Nightwing,
+#             Playable_RobinStoryDLC, Playable_Robin (challenge maps)
+#
+# You can also press C, V or B in the main menu to change the character and suit
+# of P2, P3 or P4. Your choice is saved here.
 players = [
     [
         "Playable_RobinStoryDLC",
@@ -29,4 +44,15 @@ players = [
         "Playable_Nightwing",
         "Std",
     ],
+]
+
+# DO NOT MODIFY
+[preload]
+packages = [
+    # Skeletons
+    "PDLCIN_B3_Anim2",
+]
+keep_alive = [
+    # Skeletons
+    "Skeletons.Mesh.Batman_Skeleton_Skin",
 ]

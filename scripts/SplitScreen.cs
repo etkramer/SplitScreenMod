@@ -10,21 +10,11 @@ namespace Etkramer.SplitScreen;
 [Script]
 public class SplitScreen : Script
 {
-    public static SplitScreen Instance { get; private set; } = null!;
-
-    public TomlTable Options => (TomlTable)Mod.Config["options"];
-    public bool UseHorizontalLayout => Convert.ToBoolean(Options["layout_horizontal"]);
-    public bool UseLetterboxing => Convert.ToBoolean(Options["letterboxing"]);
-    public bool UseKeyboardPlayer =>
-        Options.TryGetValue("keyboard_player", out var isOn) && Convert.ToBoolean(isOn);
-    public float LetterboxAspect =>
-        Options.TryGetValue("letterbox_aspect", out var aspect)
-            ? Convert.ToSingle(aspect)
-            : 16f / 9f;
+    public static SplitScreenConfig Config { get; private set; } = null!;
 
     public SplitScreen()
     {
-        Instance ??= this;
+        Config = SplitScreenConfig.Parse(Mod.Config);
     }
 
     public override void Main()
@@ -172,7 +162,7 @@ public class SplitScreen : Script
         var splitType = engine.GamePlayers.Count switch
         {
             1 => ESplitScreenType.eSST_NONE,
-            2 => Instance.UseHorizontalLayout
+            2 => Config.UseHorizontalLayout
                 ? ESplitScreenType.eSST_2P_HORIZONTAL
                 : ESplitScreenType.eSST_2P_VERTICAL,
             3 => ESplitScreenType.eSST_3P_FAVOR_TOP,
@@ -204,20 +194,12 @@ public class SplitScreen : Script
             var p1 = engine.GamePlayers[0];
             var p2 = engine.GamePlayers[1];
 
-            if (Instance.UseLetterboxing)
+            if (Config.UseLetterboxing)
             {
-                // Width of a box with the configured aspect at half screen height
-                self.GetViewportSize(out var viewportSize);
-                var screenAspect = viewportSize.X / viewportSize.Y;
-                var width =
-                    float.IsFinite(screenAspect) && screenAspect > 0f
-                        ? Math.Clamp(Instance.LetterboxAspect * 0.5f / screenAspect, 0.1f, 1f)
-                        : 0.5f;
-
-                p1.Size.X = width;
-                p1.Origin.X = (1f - width) / 2f;
-                p2.Size.X = width;
-                p2.Origin.X = (1f - width) / 2f;
+                p1.Size.X = 0.5f;
+                p1.Origin.X = 0.25f;
+                p2.Size.X = 0.5f;
+                p2.Origin.X = 0.25f;
             }
             else
             {
@@ -234,7 +216,7 @@ public class SplitScreen : Script
             var p1 = engine.GamePlayers[0];
             var p2 = engine.GamePlayers[1];
 
-            if (Instance.UseLetterboxing)
+            if (Config.UseLetterboxing)
             {
                 p1.Size.Y = 0.5f;
                 p1.Origin.Y = 0.25f;

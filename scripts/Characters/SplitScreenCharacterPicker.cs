@@ -38,19 +38,13 @@ public class SplitScreenCharacterPicker : Script
             Keys.B => 2,
             _ => -1,
         };
-        if (slot < 0 || SplitScreen.Instance == null || !Game.GetGameInfo().IsFrontend())
+        if (slot < 0 || !Game.GetGameInfo().IsFrontend())
         {
             return;
         }
 
         var label = $"P{slot + 2}";
-        var playerConfigs = (TomlArray)SplitScreen.Instance.Options["players"];
-        if (slot >= playerConfigs.Count)
-        {
-            Show($"{label}: not set up in mod.toml");
-            return;
-        }
-
+        var players = SplitScreen.Config.Players;
         var choices = s_choices ??= FindChoices();
         if (choices.Count == 0)
         {
@@ -58,15 +52,15 @@ public class SplitScreenCharacterPicker : Script
             return;
         }
 
-        var current = (TomlArray)playerConfigs[slot]!;
+        var current = players[slot];
         var currentIndex = choices.FindIndex(c =>
-            c.Character.Equals((string)current[0]!, StringComparison.OrdinalIgnoreCase)
-            && c.Suit.Equals((string)current[1]!, StringComparison.OrdinalIgnoreCase)
+            c.Character.Equals(current.Character, StringComparison.OrdinalIgnoreCase)
+            && c.Suit.Equals(current.Suit, StringComparison.OrdinalIgnoreCase)
         );
 
         var nextIndex = (currentIndex + 1) % choices.Count;
         var next = choices[nextIndex];
-        playerConfigs[slot] = new TomlArray { next.Character, next.Suit };
+        players[slot] = new(next.Character, next.Suit);
         Save(slot, next);
 
         Show($"{label}: {Pretty(next)}  ({nextIndex + 1}/{choices.Count})");
@@ -197,10 +191,11 @@ public class SplitScreenCharacterPicker : Script
                     players.Index + players.Length
                 )
                 : null;
-            if (entries == null || slot >= entries.Count)
+            // With any other count, the entries' positions may not match the player slots
+            if (entries is not { Count: 3 })
             {
                 Debug.LogWarning(
-                    $"SplitScreenCharacterPicker: couldn't find P{slot + 2} in mod.toml, not saved"
+                    $"SplitScreenCharacterPicker: expected 3 valid players in mod.toml, P{slot + 2} not saved"
                 );
                 return;
             }

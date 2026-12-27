@@ -15,20 +15,15 @@ public class SplitScreenCharacter : Script
         {
             Owner.PreBeginPlay();
 
-            var options = SplitScreen.Instance.Options;
-            var playerConfigs = (TomlArray)options["players"];
+            var players = SplitScreen.Config.Players;
 
             // Assign player slots from config
-            for (var i = 0; i < playerConfigs.Count; i++)
+            for (var i = 0; i < players.Count; i++)
             {
-                var playerConfig = (TomlArray)playerConfigs[i]!;
-                var characterName = (string)playerConfig[0]!;
-                var meshName = $"{characterName}_{(string)playerConfig[1]!}";
-
                 Owner.PlayerCharacters[i + 1] = new RGameRI.FLoadedPlayerCharacter()
                 {
-                    CharacterName = characterName,
-                    MeshName = meshName,
+                    CharacterName = players[i].Character,
+                    MeshName = players[i].MeshName,
                 };
             }
         }
