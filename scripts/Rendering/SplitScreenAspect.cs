@@ -4,8 +4,8 @@ using BmSDK.Engine;
 namespace Etkramer.SplitScreen.Rendering;
 
 /// <summary>
-/// Keeps views that aren't letterboxed from being stretched. Wide views keep the vertical FOV
-/// of solo play and tall ones the horizontal FOV, so neither shows less.
+/// Keeps views from being stretched. Wide views keep the vertical FOV of solo play and tall ones
+/// the horizontal FOV, so neither shows less.
 /// </summary>
 /// <remarks>
 /// The native ULocalPlayer::CalcSceneView gives every view the shape of the whole window,
@@ -18,6 +18,10 @@ public sealed class SplitScreenAspect : Script
     /// <summary>
     /// Gives the camera the shape of its player's view. The game resets both properties on every update.
     /// </summary>
+    /// <remarks>
+    /// Letterboxed views need this too: on ultrawide windows, menu, dialogue and cutscene cameras ask
+    /// for 16:9, and the engine would black out the whole screen.
+    /// </remarks>
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
     static void UpdateCameraRedirect(R3rdPersonCamera self, float deltaTime)
     {
@@ -63,25 +67,19 @@ public sealed class SplitScreenAspect : Script
     /// <summary>
     /// Gets the window's aspect ratio and how many times wider the player's view is in comparison.
     /// </summary>
-    /// <returns>Null, if the view needs no correction</returns>
+    /// <returns>Null in solo play, or if a size isn't known yet</returns>
     static (float WindowAspect, float Stretch)? GetAspects(PlayerController? controller)
     {
-        // Only two views can be letterboxed: the engine blacks out the whole screen if the views
-        // don't form a rectangle together
-        var isLetterboxed =
-            SplitScreen.Config.UseLetterboxing && Game.GetEngine().GamePlayers.Count == 2;
-        if (isLetterboxed || !GameState.IsMultiplayer())
-        {
-            return null;
-        }
-
-        if (controller?.Player is not LocalPlayer { Size: { X: > 0f, Y: > 0f } size })
+        if (!GameState.IsMultiplayer())
         {
             return null;
         }
 
         Game.GetGameViewportClient().GetViewportSize(out var window);
-        if (window is not { X: > 0f, Y: > 0f })
+        if (
+            window is not { X: > 0f, Y: > 0f }
+            || controller?.Player is not LocalPlayer { Size: { X: > 0f, Y: > 0f } size }
+        )
         {
             return null;
         }

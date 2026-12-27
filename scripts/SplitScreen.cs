@@ -184,6 +184,8 @@ public class SplitScreen : Script
     {
         self.LayoutPlayers();
 
+        // Three views can't be letterboxed: the engine blacks out the whole screen if the views
+        // don't form a rectangle together. Four already have the shape of the window.
         var players = Game.GetEngine().GamePlayers;
         if (!Config.UseLetterboxing || players.Count != 2)
         {
