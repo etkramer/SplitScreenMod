@@ -74,5 +74,7 @@ public sealed record SplitScreenConfig(
             : null;
 
     private static void ReportDefault(string key) =>
-        Debug.LogError($"'{key}' is missing or invalid in mod.toml, using the default");
+        Debug.LogError(
+            $"SplitScreenMod: '{key}' is missing or invalid in mod.toml, using the default"
+        );
 }
