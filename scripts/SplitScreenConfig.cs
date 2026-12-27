@@ -27,7 +27,15 @@ public sealed record SplitScreenConfig(
             UseHorizontalLayout: ReadBool(options, "layout_horizontal", true),
             UseLetterboxing: ReadBool(options, "letterboxing", false),
             UseKeyboardPlayer: ReadBool(options, "keyboard_player", false),
-            Players: ReadPlayers(options, "players")
+            Players: ReadPlayers(
+                options,
+                "players",
+                [
+                    new("Playable_RobinStoryDLC", "Std"),
+                    new("Playable_Catwoman", "Std"),
+                    new("Playable_Nightwing", "Std"),
+                ]
+            )
         );
     }
 
@@ -43,18 +51,21 @@ public sealed record SplitScreenConfig(
         return fallback;
     }
 
-    // One bad entry rejects the list: the character picker saves by position among the valid ones
-    private static List<PlayerConfig> ReadPlayers(TomlTable options, string key)
+    private static List<PlayerConfig> ReadPlayers(
+        TomlTable options,
+        string key,
+        List<PlayerConfig> fallback
+    )
     {
         options.TryGetValue(key, out var value);
         var players = (value as TomlArray)?.Select(ParsePlayer).ToList();
-        if (players is { Count: <= 3 } && !players.Contains(null))
+        if (players is { Count: 3 } && !players.Contains(null))
         {
             return players!;
         }
 
         ReportDefault(key);
-        return [];
+        return fallback;
     }
 
     private static PlayerConfig? ParsePlayer(object? entry) =>

@@ -45,12 +45,6 @@ public class SplitScreenCharacterPicker : Script
 
         var label = $"P{slot + 2}";
         var players = SplitScreen.Config.Players;
-        if (slot >= players.Count)
-        {
-            Show($"{label}: not set up in mod.toml");
-            return;
-        }
-
         var choices = s_choices ??= FindChoices();
         if (choices.Count == 0)
         {
@@ -197,10 +191,11 @@ public class SplitScreenCharacterPicker : Script
                     players.Index + players.Length
                 )
                 : null;
-            if (entries == null || slot >= entries.Count)
+            // With any other count, the entries' positions may not match the player slots
+            if (entries is not { Count: 3 })
             {
                 Debug.LogWarning(
-                    $"SplitScreenCharacterPicker: couldn't find P{slot + 2} in mod.toml, not saved"
+                    $"SplitScreenCharacterPicker: expected 3 valid players in mod.toml, P{slot + 2} not saved"
                 );
                 return;
             }
