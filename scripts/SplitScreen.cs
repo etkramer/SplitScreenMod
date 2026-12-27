@@ -196,18 +196,10 @@ public class SplitScreen : Script
 
             if (Config.UseLetterboxing)
             {
-                // Width of a box with the configured aspect at half screen height
-                self.GetViewportSize(out var viewportSize);
-                var screenAspect = viewportSize.X / viewportSize.Y;
-                var width =
-                    float.IsFinite(screenAspect) && screenAspect > 0f
-                        ? Math.Clamp(Config.LetterboxAspect * 0.5f / screenAspect, 0.1f, 1f)
-                        : 0.5f;
-
-                p1.Size.X = width;
-                p1.Origin.X = (1f - width) / 2f;
-                p2.Size.X = width;
-                p2.Origin.X = (1f - width) / 2f;
+                p1.Size.X = 0.5f;
+                p1.Origin.X = 0.25f;
+                p2.Size.X = 0.5f;
+                p2.Origin.X = 0.25f;
             }
             else
             {
@@ -236,6 +228,16 @@ public class SplitScreen : Script
                 p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
                 p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
             }
+        }
+        // For 3-player, only P1's full-width view needs cropping
+        else if (
+            Config.UseLetterboxing
+            && self.ActiveSplitscreenType == ESplitScreenType.eSST_3P_FAVOR_TOP
+        )
+        {
+            var p1 = engine.GamePlayers[0];
+            p1.Size.X = 0.5f;
+            p1.Origin.X = 0.25f;
         }
     }
 

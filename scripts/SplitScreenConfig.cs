@@ -13,7 +13,6 @@ public sealed class SplitScreenConfig
 {
     public required bool UseHorizontalLayout { get; init; }
     public required bool UseLetterboxing { get; init; }
-    public required float LetterboxAspect { get; init; }
     public required bool UseKeyboardPlayer { get; init; }
 
     /// <summary>P2, P3 and P4, in that order.</summary>
@@ -28,7 +27,6 @@ public sealed class SplitScreenConfig
         {
             UseHorizontalLayout = Get(options, "layout_horizontal", true),
             UseLetterboxing = Get(options, "letterboxing", false),
-            LetterboxAspect = Get(options, "letterbox_aspect", 16f / 9f),
             UseKeyboardPlayer = Get(options, "keyboard_player", false),
             Players =
             [

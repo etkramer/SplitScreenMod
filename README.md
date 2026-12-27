@@ -37,7 +37,6 @@ Edit `mod.toml` in the mod folder, under `[options]`:
 
 - `layout_horizontal`: split the screen top/bottom (`true`) or side by side (`false`)
 - `letterboxing`: `false` (default) fills each half of the screen with a wider view, with no stretching. `true` adds black bars instead
-- `letterbox_aspect`: shape of each view when letterboxing is on (`1.7778` = 16:9)
 - `keyboard_player`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them. Restart the game after changing it
 - `players`: character and suit for P2, P3 and P4, e.g. `["Playable_Batman", "Beyond"]`. Picking the same character as P1 with a different suit works too. You can also pick these from the main menu with C / V / B
 
