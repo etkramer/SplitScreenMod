@@ -2,7 +2,6 @@
 using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
-using EAspectRatioAxisConstraint = BmSDK.GameObject.EAspectRatioAxisConstraint;
 using ESplitScreenType = BmSDK.Engine.GameViewportClient.ESplitScreenType;
 
 namespace Etkramer.SplitScreen;
@@ -173,60 +172,38 @@ public class SplitScreen : Script
         self.ActiveSplitscreenType = splitType;
     }
 
+    /// <summary>
+    /// Letterboxes the views of two players: halves the side that the split left at full length and
+    /// centers it, so that each view has the shape of the window.
+    /// </summary>
+    /// <remarks>
+    /// Without letterboxing, <see cref="Rendering.SplitScreenAspect"/> prevents the stretching instead.
+    /// </remarks>
     [Redirect(typeof(GameViewportClient), nameof(GameViewportClient.LayoutPlayers))]
-    public static void LayoutPlayersRedirect(GameViewportClient self)
+    static void LayoutPlayersRedirect(GameViewportClient self)
     {
-        // Run original
         self.LayoutPlayers();
 
-        var engine = Game.GetEngine();
-        if (engine.GamePlayers.Count < 2)
+        // Three views can't be letterboxed: the engine blacks out the whole screen if the views
+        // don't form a rectangle together. Four already have the shape of the window.
+        var players = Game.GetEngine().GamePlayers;
+        if (!Config.UseLetterboxing || players.Count != 2)
         {
             return;
         }
 
-        // For 2-player horizontal, crop to maintain aspect ratio
-        if (
-            engine.GamePlayers.Count == 2
-            && self.ActiveSplitscreenType == ESplitScreenType.eSST_2P_HORIZONTAL
-        )
+        foreach (var player in players)
         {
-            var p1 = engine.GamePlayers[0];
-            var p2 = engine.GamePlayers[1];
-
-            if (Config.UseLetterboxing)
+            switch (self.ActiveSplitscreenType)
             {
-                p1.Size.X = 0.5f;
-                p1.Origin.X = 0.25f;
-                p2.Size.X = 0.5f;
-                p2.Origin.X = 0.25f;
-            }
-            else
-            {
-                p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-                p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-            }
-        }
-        // For 2-player vertical, crop to maintain aspect ratio
-        else if (
-            self.ActiveSplitscreenType == ESplitScreenType.eSST_2P_VERTICAL
-            && engine.GamePlayers.Count == 2
-        )
-        {
-            var p1 = engine.GamePlayers[0];
-            var p2 = engine.GamePlayers[1];
-
-            if (Config.UseLetterboxing)
-            {
-                p1.Size.Y = 0.5f;
-                p1.Origin.Y = 0.25f;
-                p2.Size.Y = 0.5f;
-                p2.Origin.Y = 0.25f;
-            }
-            else
-            {
-                p1.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
-                p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
+                case ESplitScreenType.eSST_2P_HORIZONTAL:
+                    player.Size.X = 0.5f;
+                    player.Origin.X = 0.25f;
+                    break;
+                case ESplitScreenType.eSST_2P_VERTICAL:
+                    player.Size.Y = 0.5f;
+                    player.Origin.Y = 0.25f;
+                    break;
             }
         }
     }

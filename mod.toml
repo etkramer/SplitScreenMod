@@ -18,7 +18,7 @@ first_controller_plays_p2 = false
 
 # How to fit the views on the screen with two players:
 #   true  = add black bars, so each view keeps the shape of the whole screen
-#   false = fill the screen, so views can be wider or narrower than in solo play
+#   false = fill the screen, so views can be wider or taller than in solo play
 # Neither stretches the image. Three and four players always fill the screen.
 letterboxing = false
 

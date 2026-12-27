@@ -1,126 +1,89 @@
-using System.Numerics;
-using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.Rendering;
 
-// Fixes stretched views when letterboxing is off. The engine's CalcSceneView
-// (Steam 0x7CA020) builds the projection from the whole window's aspect ratio
-// unless the player camera has bConstrainAspectRatio set, in which case it uses
-// ConstrainedAspectRatio. So in split-screen we constrain each camera to the
-// real aspect of its slice, and widen the FOV so the vertical view matches solo.
+/// <summary>
+/// Keeps views from being stretched. Wide views keep the vertical FOV of solo play and tall ones
+/// the horizontal FOV, so neither shows less.
+/// </summary>
+/// <remarks>
+/// The native ULocalPlayer::CalcSceneView gives every view the shape of the whole window,
+/// unless the player's camera has its own aspect ratio. It then treats the FOV as horizontal,
+/// so wide views would show less above and below.
+/// </remarks>
 [Script]
 public sealed class SplitScreenAspect : Script
 {
-    static bool? s_originalConstrain;
-    static float s_originalConstrainedAspect;
-    static readonly float[] s_lastWrittenFov = new float[4];
-    static bool s_loggedRedirect;
-    static bool s_applied;
-
-    public override void OnTick()
-    {
-        ApplyAll();
-        base.OnTick();
-    }
-
-    // Camera state is recalculated each frame, so reapply right after the update
+    /// <summary>
+    /// Gives the camera the shape of its player's view. The game resets both properties on every update.
+    /// </summary>
+    /// <remarks>
+    /// Letterboxed views need this too: on ultrawide windows, menu, dialogue and cutscene cameras ask
+    /// for 16:9, and the engine would black out the whole screen.
+    /// </remarks>
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
-    private static void UpdateCameraRedirect(R3rdPersonCamera self, float DeltaTime)
+    static void UpdateCameraRedirect(R3rdPersonCamera self, float deltaTime)
     {
-        self.UpdateCamera(DeltaTime);
+        self.UpdateCamera(deltaTime);
 
-        if (!s_loggedRedirect)
+        if (GetAspects(self.PCOwner) is var (windowAspect, stretch))
         {
-            s_loggedRedirect = true;
-            Debug.Log("SplitScreenAspect: UpdateCamera redirect active");
-        }
-
-        ApplyAll();
-    }
-
-    private static void ApplyAll()
-    {
-        var engine = Game.GetEngine();
-        if (engine.GamePlayers.Count < 2 || SplitScreen.Config.UseLetterboxing)
-        {
-            RestoreSolo();
-            return;
-        }
-
-        Game.GetGameViewportClient().GetViewportSize(out var viewportSize);
-        var screenAspect = viewportSize.X / viewportSize.Y;
-        if (!float.IsFinite(screenAspect) || screenAspect <= 0f)
-        {
-            return;
-        }
-
-        for (var i = 0; i < engine.GamePlayers.Count && i < s_lastWrittenFov.Length; i++)
-        {
-            var player = engine.GamePlayers[i];
-            var camera = player.Actor?.PlayerCamera;
-            if (camera == null || player.Size.X <= 0f || player.Size.Y <= 0f)
-            {
-                continue;
-            }
-
-            if (s_originalConstrain == null)
-            {
-                s_originalConstrain = camera.bConstrainAspectRatio;
-                s_originalConstrainedAspect = camera.ConstrainedAspectRatio;
-                Debug.Log(
-                    $"SplitScreenAspect: original constrain={camera.bConstrainAspectRatio}, aspect={camera.ConstrainedAspectRatio}"
-                );
-            }
-
-            var aspect = screenAspect * player.Size.X / player.Size.Y;
-
-            // Projection uses this aspect instead of the whole window's
-            camera.bConstrainAspectRatio = true;
-            camera.ConstrainedAspectRatio = aspect;
-            s_applied = true;
-
-            // The constrained projection keeps horizontal FOV, so widen it to
-            // keep the same vertical FOV as solo play (Hor+)
-            var cache = camera.CameraCache;
-            var fov = cache.POV.FOV;
-            if (fov > 0f && fov < 170f && fov != s_lastWrittenFov[i])
-            {
-                var halfRad = fov * MathF.PI / 360f;
-                var widened =
-                    MathF.Atan(MathF.Tan(halfRad) * aspect / screenAspect) * 360f / MathF.PI;
-                widened = Math.Clamp(widened, 1f, 170f);
-
-                var pov = cache.POV;
-                pov.FOV = widened;
-                cache.POV = pov;
-                camera.CameraCache = cache;
-                s_lastWrittenFov[i] = widened;
-            }
+            self.bConstrainAspectRatio = true;
+            self.ConstrainedAspectRatio = windowAspect * stretch;
         }
     }
 
-    private static void RestoreSolo()
+    /// <summary>
+    /// Widens the FOV of views that are wider than the window, which would otherwise show less above
+    /// and below than solo. CalcSceneView gets the FOV from here.
+    /// </summary>
+    /// <remarks>
+    /// CameraCache must keep the original FOV, because the game copies it into temporary cameras.
+    /// That's why we can't set the FOV in <see cref="UpdateCameraRedirect"/>.
+    /// </remarks>
+    [Redirect(typeof(PlayerController), nameof(PlayerController.GetFOVAngle))]
+    static float GetFOVAngleRedirect(PlayerController self)
     {
-        if (!s_applied || s_originalConstrain == null)
+        var fov = self.GetFOVAngle();
+
+        // Other cameras don't get the shape of the view from UpdateCameraRedirect
+        if (
+            self.PlayerCamera is not R3rdPersonCamera
+            || GetAspects(self) is not var (_, stretch)
+            || stretch <= 1f
+        )
         {
-            return;
+            return fov;
         }
 
-        foreach (var player in Game.GetEngine().GamePlayers)
-        {
-            var camera = player.Actor?.PlayerCamera;
-            if (camera == null)
-            {
-                continue;
-            }
+        var halfFov = float.DegreesToRadians(fov) / 2f;
+        var widened = 2f * MathF.Atan(MathF.Tan(halfFov) * stretch);
 
-            camera.bConstrainAspectRatio = s_originalConstrain.Value;
-            camera.ConstrainedAspectRatio = s_originalConstrainedAspect;
+        // The range that the game's own SetFOV allows
+        return Math.Clamp(float.RadiansToDegrees(widened), 1f, 170f);
+    }
+
+    /// <summary>
+    /// Gets the window's aspect ratio and how many times wider the player's view is in comparison.
+    /// </summary>
+    /// <returns>Null in solo play, or if a size isn't known yet</returns>
+    static (float WindowAspect, float Stretch)? GetAspects(PlayerController? controller)
+    {
+        if (!GameState.IsMultiplayer())
+        {
+            return null;
         }
 
-        Array.Clear(s_lastWrittenFov);
-        s_applied = false;
+        Game.GetGameViewportClient().GetViewportSize(out var window);
+        if (
+            window is not { X: > 0f, Y: > 0f }
+            || controller?.Player is not LocalPlayer { Size: { X: > 0f, Y: > 0f } size }
+        )
+        {
+            return null;
+        }
+
+        return (window.X / window.Y, size.X / size.Y);
     }
 }
