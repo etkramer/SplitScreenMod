@@ -1,4 +1,3 @@
-using System.Numerics;
 using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
@@ -10,13 +9,38 @@ namespace Etkramer.SplitScreen.Interfaces;
 /// Places the elements of every HUD at the edges of its player's view.
 /// </summary>
 /// <remarks>
-/// The HUD's ActionScript (rs.misc.Utils.AdjustLayout) can do this for any shape, but asks for the
-/// screen resolution and gets the size of the whole window. In views with another shape, elements
-/// ended up outside the view or too close to its middle.
+/// The HUD's ActionScript has a layout system for this (rs.misc.Utils.AdjustLayout). It moves every
+/// registered clip towards the edge it is closest to, and does so again when the resolution changes.
+/// In split screen it used the wrong resolution, and it doesn't know about some of the clips.
 /// </remarks>
 [Script]
 public sealed class SplitScreenHUDLayout : Script
 {
+    /// <summary>
+    /// Where the HUD keeps its modules. Prepended to the paths in <see cref="s_clips"/>.
+    /// </summary>
+    const string ModuleRoot = "_root.GrandMaster.ModuleMaster";
+
+    /// <summary>
+    /// The clips that the layout system doesn't know about or moves in the wrong direction.
+    /// </summary>
+    /// <remarks>
+    /// VerticalShift is the direction in tall views: -1 is up to the edge, 1 is down to it. Without
+    /// it, the layout system decides by whether the clip is in the top, middle or bottom third.
+    /// </remarks>
+    static readonly (string Path, float? VerticalShift)[] s_clips =
+    [
+        ("Targets.Load.Contents.Compass", null),
+        ("HealthBar.Load.levelup", null),
+        ("General.Load.HUD.Contents.ClockTimer", null),
+        ("General.Load.HUD.Contents.InfoText", null),
+        // The origins of these two are far away from what they show
+        ("RoomName.Load.RoomName", -1f),
+        ("GadgetSelect", 1f),
+        // The button prompt is 160 of 384 units below the center, so this keeps its relative height
+        ("General.Load.HUD.Contents.MainPrompt", 160f / 384f),
+    ];
+
     /// <summary>
     /// Makes the ActionScript properties screenResolutionX and screenResolutionY return the size of
     /// the movie's viewport, which <see cref="SplitScreenHUD"/> sets to the player's view.
@@ -31,8 +55,8 @@ public sealed class SplitScreenHUDLayout : Script
         var x = MemUtil.GetPointer<byte>(GameBuild.Offset(epic: 0xB95B8B, steam: 0xBA48EB));
         var y = MemUtil.GetPointer<byte>(GameBuild.Offset(epic: 0xB95C3C, steam: 0xBA499C));
         if (
-            PInvoke.VirtualProtect((IntPtr)x, 1, 0x40, out _)
-            && PInvoke.VirtualProtect((IntPtr)y, 1, 0x40, out _)
+            PInvoke.VirtualProtect((nint)x, 1, 0x40, out _)
+            && PInvoke.VirtualProtect((nint)y, 1, 0x40, out _)
         )
         {
             *x = 0x3C; // Width
@@ -41,17 +65,40 @@ public sealed class SplitScreenHUDLayout : Script
     }
 
     /// <summary>
-    /// Keeps the gadget bar at the bottom of tall views. Only the gadget bar calls this function.
+    /// Registers a module's clips with the layout system once the module is loaded.
+    /// The HUD removes them again along with the module.
     /// </summary>
-    /// <remarks>
-    /// The HUD moves an element up or down depending on where its origin is, and the origin of the
-    /// gadget bar is at the top.
-    /// </remarks>
-    [Redirect(typeof(RGFxMovieHudExtendable), nameof(RGFxMovieHudExtendable.AutoAdjustExtension))]
-    static void AutoAdjustExtensionRedirect(RGFxMovieHudExtendable self, FString extensionName)
+    [Redirect(typeof(RHudExtension), nameof(RHudExtension.Init))]
+    static bool InitRedirect(
+        RHudExtension self,
+        RPlayerController rpc,
+        FString extensionName,
+        FString extensionPath
+    )
     {
-        self.SetModuleFlagInt(extensionName, "y_shift", 1);
-        self.AutoAdjustExtension(extensionName);
+        var result = self.Init(rpc, extensionName, extensionPath);
+        if (self.HostMovie is not { } movie)
+        {
+            return result;
+        }
+
+        var module = self.ExtensionName.ToString();
+        foreach (var (path, verticalShift) in s_clips.Where(c => c.Path.Split('.')[0] == module))
+        {
+            if (verticalShift is { } shift)
+            {
+                movie.SetVariableNumber($"{ModuleRoot}.{path}.y_shift", shift);
+            }
+
+            // AutoAdjustExtension only takes the name of a module, so make the clip look like one
+            var clip = movie.GetVariableObject($"{ModuleRoot}.{path}");
+            movie.SetVariableObject($"{ModuleRoot}.SplitScreenClip", clip);
+            movie.AutoAdjustExtension("SplitScreenClip");
+        }
+
+        // The gadget bar was already registered, so this makes the new direction take effect
+        movie.SetVariableBool("_root.bAnyNewMovies", true);
+        return result;
     }
 
     /// <summary>
@@ -64,138 +111,16 @@ public sealed class SplitScreenHUDLayout : Script
     [Redirect(typeof(RHudExtensionExtra), nameof(RHudExtensionExtra.SetReticleScreenLocation))]
     static void SetReticleScreenLocationRedirect(RHudExtensionExtra self, float x, float y)
     {
-        if (GameState.IsMultiplayer() && TryGetView(self, out _, out var stageScale))
+        if (GameState.IsMultiplayer() && self.RPC?.Player is LocalPlayer player)
         {
+            // The whole stage is fitted into the view
+            Game.GetGameViewportClient().GetViewportSize(out var window);
+            var viewSize = player.Size * window;
+            var stageScale = Math.Min(viewSize.X / 1024f, viewSize.Y / 768f);
             x /= stageScale;
             y /= stageScale;
         }
 
         self.SetReticleScreenLocation(x, y);
-    }
-
-    /// <summary>
-    /// Keeps the compass at the top of tall views.
-    /// </summary>
-    /// <remarks>
-    /// The HUD never moves the compass, level-up banner, room name, countdown timer or info text
-    /// itself.
-    /// </remarks>
-    [Redirect(typeof(RHudExtensionTargets), nameof(RHudExtensionTargets.SetCompassAnglePrivate))]
-    static void SetCompassAnglePrivateRedirect(RHudExtensionTargets self, float compassAngle)
-    {
-        MoveToTop(self, "Contents.Compass", -363f);
-        self.SetCompassAnglePrivate(compassAngle);
-    }
-
-    /// <summary>
-    /// Keeps the level-up banner at the top of tall views.
-    /// </summary>
-    [Redirect(typeof(RHudExtensionHealth), nameof(RHudExtensionHealth.ShowLevelUpTrigger))]
-    static void ShowLevelUpTriggerRedirect(RHudExtensionHealth self, bool show)
-    {
-        MoveToTop(self, "levelup", 73f);
-        self.ShowLevelUpTrigger(show);
-    }
-
-    /// <summary>
-    /// Keeps the room name and its riddle at the top of tall views.
-    /// </summary>
-    [Redirect(typeof(RHudExtensionRoomName), nameof(RHudExtensionRoomName.TriggerRoomName))]
-    static void TriggerRoomNameRedirect(RHudExtensionRoomName self, FString roomName)
-    {
-        MoveToTop(self, "RoomName", 375f);
-        self.TriggerRoomName(roomName);
-    }
-
-    /// <summary>
-    /// Keeps the countdown timer at the top of tall views.
-    /// </summary>
-    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetClockTimer))]
-    static void SetClockTimerRedirect(
-        RHudExtensionGeneral self,
-        FString text,
-        bool visible,
-        bool warning
-    )
-    {
-        MoveToTop(self, "HUD.Contents.ClockTimer", -245.7f);
-        self.SetClockTimer(text, visible, warning);
-    }
-
-    /// <summary>
-    /// Keeps the info text at the top of tall views.
-    /// </summary>
-    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetInfoText))]
-    static void SetInfoTextRedirect(
-        RHudExtensionGeneral self,
-        FString label,
-        int justification,
-        int textColor
-    )
-    {
-        MoveToTop(self, "HUD.Contents.InfoText", -246.2f);
-        self.SetInfoText(label, justification, textColor);
-    }
-
-    /// <summary>
-    /// Keeps the button prompt in the middle at the same relative height in tall views.
-    /// </summary>
-    /// <remarks>
-    /// The HUD always places it 160 stage units below the center of the view. It isn't an edge
-    /// element, so moving it like the others would put it too low.
-    /// </remarks>
-    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetMainPrompt))]
-    static void SetMainPromptRedirect(
-        RHudExtensionGeneral self,
-        int id,
-        FString label,
-        float alpha,
-        float textAlpha
-    )
-    {
-        if (TryGetView(self, out var size, out var stageScale))
-        {
-            // The clip's parent is 10 units below the center
-            var visibleHeight = size.Y / stageScale;
-            self.HostMovie.SetVariableNumber(
-                $"{self.LocalRootString}.HUD.Contents.MainPrompt._y",
-                160f * visibleHeight / 768f - 10f
-            );
-        }
-
-        self.SetMainPrompt(id, label, alpha, textAlpha);
-    }
-
-    /// <summary>
-    /// Moves a clip up by the height that a tall view shows above the HUD's stage.
-    /// </summary>
-    /// <param name="originalY">The clip's position in the movie</param>
-    static void MoveToTop(RHudExtension module, string clip, float originalY)
-    {
-        if (TryGetView(module, out var size, out var stageScale))
-        {
-            var heightAbove = (size.Y / stageScale - 768f) / 2f;
-            module.HostMovie.SetVariableNumber(
-                $"{module.LocalRootString}.{clip}._y",
-                originalY - heightAbove
-            );
-        }
-    }
-
-    /// <summary>
-    /// Gets the size of the player's view in pixels, and how many pixels a unit of the HUD's
-    /// 1024x768 stage takes up. The stage is fitted into the view as a whole.
-    /// </summary>
-    static bool TryGetView(RHudExtension module, out Vector2 size, out float stageScale)
-    {
-        size = default;
-        if (module.RPC?.Player is LocalPlayer player)
-        {
-            Game.GetGameViewportClient().GetViewportSize(out var window);
-            size = player.Size * window;
-        }
-
-        stageScale = Math.Min(size.X / 1024f, size.Y / 768f);
-        return stageScale > 0f;
     }
 }
