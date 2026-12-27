@@ -7,8 +7,8 @@ namespace Etkramer.SplitScreen.Rendering;
 /// <summary>
 /// Fixes stretched views that aren't letterboxed. The engine's CalcSceneView (Steam RVA 0x3CA020)
 /// builds the projection from the whole window's aspect ratio, unless the player's camera has
-/// bConstrainAspectRatio set. So each camera is constrained to the shape of its view, and the
-/// horizontal FOV is widened to keep the vertical FOV of solo play.
+/// bConstrainAspectRatio set. So each camera is constrained to the shape of its view. Wide views
+/// keep the vertical FOV of solo play and tall ones the horizontal FOV, so neither shows less.
 /// </summary>
 [Script]
 public sealed class SplitScreenAspect : Script
@@ -41,7 +41,7 @@ public sealed class SplitScreenAspect : Script
         }
 
         var halfFov = float.DegreesToRadians(fov) / 2f;
-        var widened = 2f * MathF.Atan(MathF.Tan(halfFov) * stretch);
+        var widened = 2f * MathF.Atan(MathF.Tan(halfFov) * MathF.Max(stretch, 1f));
         return Math.Clamp(float.RadiansToDegrees(widened), 1f, 170f);
     }
 
