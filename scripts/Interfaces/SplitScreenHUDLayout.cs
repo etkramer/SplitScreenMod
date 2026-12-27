@@ -77,7 +77,8 @@ public sealed class SplitScreenHUDLayout : Script
     /// Keeps the compass at the top of tall views.
     /// </summary>
     /// <remarks>
-    /// The HUD never moves the compass or the level-up banner itself.
+    /// The HUD never moves the compass, level-up banner, room name, countdown timer or info text
+    /// itself.
     /// </remarks>
     [Redirect(typeof(RHudExtensionTargets), nameof(RHudExtensionTargets.SetCompassAnglePrivate))]
     static void SetCompassAnglePrivateRedirect(RHudExtensionTargets self, float compassAngle)
@@ -94,6 +95,46 @@ public sealed class SplitScreenHUDLayout : Script
     {
         MoveToTop(self, "levelup", 73f);
         self.ShowLevelUpTrigger(show);
+    }
+
+    /// <summary>
+    /// Keeps the room name and its riddle at the top of tall views.
+    /// </summary>
+    [Redirect(typeof(RHudExtensionRoomName), nameof(RHudExtensionRoomName.TriggerRoomName))]
+    static void TriggerRoomNameRedirect(RHudExtensionRoomName self, FString roomName)
+    {
+        MoveToTop(self, "RoomName", 375f);
+        self.TriggerRoomName(roomName);
+    }
+
+    /// <summary>
+    /// Keeps the countdown timer at the top of tall views.
+    /// </summary>
+    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetClockTimer))]
+    static void SetClockTimerRedirect(
+        RHudExtensionGeneral self,
+        FString text,
+        bool visible,
+        bool warning
+    )
+    {
+        MoveToTop(self, "HUD.Contents.ClockTimer", -245.7f);
+        self.SetClockTimer(text, visible, warning);
+    }
+
+    /// <summary>
+    /// Keeps the info text at the top of tall views.
+    /// </summary>
+    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetInfoText))]
+    static void SetInfoTextRedirect(
+        RHudExtensionGeneral self,
+        FString label,
+        int justification,
+        int textColor
+    )
+    {
+        MoveToTop(self, "HUD.Contents.InfoText", -246.2f);
+        self.SetInfoText(label, justification, textColor);
     }
 
     /// <summary>
