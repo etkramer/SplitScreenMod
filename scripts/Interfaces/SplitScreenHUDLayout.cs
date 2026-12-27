@@ -97,6 +97,35 @@ public sealed class SplitScreenHUDLayout : Script
     }
 
     /// <summary>
+    /// Keeps the button prompt in the middle at the same relative height in tall views.
+    /// </summary>
+    /// <remarks>
+    /// The HUD always places it 160 stage units below the center of the view. It isn't an edge
+    /// element, so moving it like the others would put it too low.
+    /// </remarks>
+    [Redirect(typeof(RHudExtensionGeneral), nameof(RHudExtensionGeneral.SetMainPrompt))]
+    static void SetMainPromptRedirect(
+        RHudExtensionGeneral self,
+        int id,
+        FString label,
+        float alpha,
+        float textAlpha
+    )
+    {
+        if (TryGetView(self, out var size, out var stageScale))
+        {
+            // The clip's parent is 10 units below the center
+            var visibleHeight = size.Y / stageScale;
+            self.HostMovie.SetVariableNumber(
+                $"{self.LocalRootString}.HUD.Contents.MainPrompt._y",
+                160f * visibleHeight / 768f - 10f
+            );
+        }
+
+        self.SetMainPrompt(id, label, alpha, textAlpha);
+    }
+
+    /// <summary>
     /// Moves a clip up by the height that a tall view shows above the HUD's stage.
     /// </summary>
     /// <param name="originalY">The clip's position in the movie</param>
