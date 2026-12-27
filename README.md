@@ -37,7 +37,7 @@ Edit `mod.toml` in the mod folder, under `[options]`:
 
 - `first_controller_plays_p2`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them. Restart the game after changing it
 - `2p_horizontal_layout`: split the screen top/bottom (`true`) or side by side (`false`)
-- `letterboxing`: `false` (default) fills each half of the screen with a wider view, with no stretching. `true` adds black bars instead
+- `letterboxing`: `false` (default) fills each half of the screen with a wider view, with no stretching. `true` adds black bars instead. Only applies to two players
 - `players`: character and suit for P2, P3 and P4, e.g. `["Playable_Batman", "Beyond"]`. Picking the same character as P1 with a different suit works too. You can also pick these from the main menu with C / V / B
 
 ## 🛠️ Troubleshooting

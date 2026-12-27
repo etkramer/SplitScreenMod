@@ -229,16 +229,6 @@ public class SplitScreen : Script
                 p2.AspectRatioAxisConstraint = EAspectRatioAxisConstraint.AspectRatio_MaintainYFOV;
             }
         }
-        // For 3-player, only P1's full-width view needs cropping
-        else if (
-            Config.UseLetterboxing
-            && self.ActiveSplitscreenType == ESplitScreenType.eSST_3P_FAVOR_TOP
-        )
-        {
-            var p1 = engine.GamePlayers[0];
-            p1.Size.X = 0.5f;
-            p1.Origin.X = 0.25f;
-        }
     }
 
     // Force IsMultiplayer() to return false - fixes the level-up screen and possibly other bugs
