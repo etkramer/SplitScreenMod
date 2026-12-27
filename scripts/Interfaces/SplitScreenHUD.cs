@@ -92,6 +92,31 @@ public sealed class SplitScreenHUD : Script
         }
     }
 
+    /// <summary>
+    /// Shows the name of a new room to every player. The game only shows it to P1.
+    /// </summary>
+    [Redirect(typeof(RPlayerController), nameof(RPlayerController.ShowRoomName))]
+    private static void ShowRoomNameRedirect(
+        RPlayerController self,
+        FString roomName,
+        bool bForceInCinematicMode
+    )
+    {
+        self.ShowRoomName(roomName, bForceInCinematicMode);
+
+        // The calls below run this redirect again for each player, so only P1's may pass it on
+        var players = Game.GetEngine().GamePlayers;
+        if (players[0]?.Actor != self)
+        {
+            return;
+        }
+
+        for (var i = 1; i < players.Count; i++)
+        {
+            (players[i]?.Actor as RPlayerController)?.ShowRoomName(roomName, bForceInCinematicMode);
+        }
+    }
+
     // Force the cryptographic sequencer to render as a flat overlay instead of
     // onto the in-world hologram texture — sidesteps splitscreen stage-size
     // issues that broke the password cracker for P2. Solo keeps the hologram.
