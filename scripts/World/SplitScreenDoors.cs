@@ -56,16 +56,8 @@ public class SplitScreenDoors : Script
         FName previousStateName
     )
     {
-        if (s_openers.TryGetValue(self, out var opener))
-        {
-            GameState.RunAsP1(GameState.GetPlayerIndex(opener), () =>
-                self.BeginState(previousStateName)
-            );
-        }
-        else
-        {
-            self.BeginState(previousStateName);
-        }
+        var index = GameState.GetPlayerIndex(s_openers.GetValueOrDefault(self));
+        GameState.RunAsP1(index, () => self.BeginState(previousStateName));
     }
 
     /// <summary>
@@ -110,17 +102,9 @@ public class SplitScreenDoors : Script
         var opener = self is RLevelTransitionDoorBase door
             ? s_openers.GetValueOrDefault(door, PC)
             : PC;
-        if (opener?.CombatPawn is not { } openerPawn)
+        if (opener?.CombatPawn is { } openerPawn)
         {
-            return;
-        }
-
-        foreach (var player in Game.GetEngine().GamePlayers)
-        {
-            if (player?.Actor is RPlayerController pc && pc != opener && pc.CombatPawn is { } pawn)
-            {
-                GameState.Teleport(pawn, openerPawn.Location, openerPawn.Rotation);
-            }
+            GameState.TeleportOthers(opener, openerPawn.Location, openerPawn.Rotation);
         }
     }
 }

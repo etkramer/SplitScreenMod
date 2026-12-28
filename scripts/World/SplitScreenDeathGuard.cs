@@ -407,7 +407,7 @@ public class SplitScreenDeathGuard : Script
     {
         pawn.Health = Math.Max(pawn.Health, pawn.HealthMax);
 
-        var p1Pawn = Game.GetEngine().GamePlayers[0]?.Actor?.Pawn;
+        var p1Pawn = GameState.P1?.Pawn;
         if (p1Pawn == null || ReferenceEquals(p1Pawn, pawn))
         {
             return;
@@ -444,7 +444,7 @@ public class SplitScreenDeathGuard : Script
 
     private static string Describe(Pawn pawn)
     {
-        var p1Pawn = Game.GetEngine().GamePlayers[0]?.Actor?.Pawn;
+        var p1Pawn = GameState.P1?.Pawn;
         var distance = p1Pawn != null ? Vector3.Distance(pawn.Location, p1Pawn.Location) : -1f;
         var cinematic =
             pawn.Controller is RPlayerController pc

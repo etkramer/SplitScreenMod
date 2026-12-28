@@ -20,7 +20,7 @@ public class SplitScreenSkin : Script
     {
         base.OnTick();
 
-        if (Game.GetEngine().GamePlayers.Count < 2)
+        if (!GameState.IsMultiplayer())
         {
             return;
         }

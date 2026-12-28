@@ -220,12 +220,7 @@ public class SplitScreen : Script
         self.MovePlayerHere();
 
         // Manually move all other players
-        var engine = Game.GetEngine();
-        for (var i = 1; i < engine.GamePlayers.Count; i++)
-        {
-            var pawn = GameState.GetPlayerPawn(i);
-            GameState.Teleport(pawn, self.Location, self.Rotation);
-        }
+        GameState.TeleportOthers(GameState.P1, self.Location, self.Rotation);
     }
 
     // Ensure players aren't spawned in the void
@@ -249,17 +244,7 @@ public class SplitScreen : Script
         }
 
         // Manually move all other players
-        var engine = Game.GetEngine();
-        for (var i = 0; i < engine.GamePlayers.Count; i++)
-        {
-            if (ReferenceEquals(engine.GamePlayers[i]?.Actor, PC))
-            {
-                continue;
-            }
-
-            var pawn = GameState.GetPlayerPawn(i);
-            GameState.Teleport(pawn, Pos, Rot);
-        }
+        GameState.TeleportOthers(PC, Pos, Rot);
     }
 
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.SetSaveLocation))]

@@ -246,13 +246,6 @@ public class SplitScreenSequencer : Script
 
         try
         {
-            if (index == 0)
-            {
-                movie.LocalPlayerOwnerIndex = 0;
-                original();
-                return;
-            }
-
             // Slot 0 is this player during the swap
             AsPlayer(index, () =>
             {
@@ -270,13 +263,7 @@ public class SplitScreenSequencer : Script
     // (nested call) or are P1, it just runs it.
     private static void AsPlayer(int index, Action original)
     {
-        var engine = Game.GetEngine();
-        if (
-            s_swapped >= 0
-            || index <= 0
-            || index >= engine.GamePlayers.Count
-            || !GameState.IsMultiplayer()
-        )
+        if (s_swapped >= 0 || index <= 0 || index >= Game.GetEngine().GamePlayers.Count)
         {
             original();
             return;

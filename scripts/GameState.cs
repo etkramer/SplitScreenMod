@@ -88,4 +88,18 @@ public static class GameState
         pawn.SetRotation(rotation);
         pawn.Velocity = default;
     }
+
+    /// <summary>
+    /// Teleports every player but the given one. Skips players without a pawn.
+    /// </summary>
+    public static void TeleportOthers(RPlayerController? leader, Vector3 location, Rotator rotation)
+    {
+        foreach (var player in Game.GetEngine().GamePlayers)
+        {
+            if (player?.Actor is RPlayerController pc && pc != leader && pc.CombatPawn is { } pawn)
+            {
+                Teleport(pawn, location, rotation);
+            }
+        }
+    }
 }
