@@ -219,28 +219,12 @@ public class SplitScreenSequencer : Script
     // Real player index of a controller, even while players are swapped
     private static int ControllerIndex(Controller? controller)
     {
-        if (controller == null)
+        var index = GameState.GetPlayerIndex(controller);
+        if (s_swapped > 0 && index == 0)
         {
-            return -1;
+            return s_swapped;
         }
-
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 0; i < players.Count; i++)
-        {
-            if (ReferenceEquals(players[i]?.Actor, controller))
-            {
-                if (s_swapped > 0 && i == 0)
-                {
-                    return s_swapped;
-                }
-                if (s_swapped > 0 && i == s_swapped)
-                {
-                    return 0;
-                }
-                return i;
-            }
-        }
-        return -1;
+        return s_swapped > 0 && index == s_swapped ? 0 : index;
     }
 
     // Runs the screen code as its real user, then leaves the screen reading that
@@ -298,19 +282,14 @@ public class SplitScreenSequencer : Script
             return;
         }
 
-        var saved = engine.GamePlayers[0];
-        engine.GamePlayers[0] = engine.GamePlayers[index];
-        engine.GamePlayers[index] = saved;
         s_swapped = index;
         try
         {
-            original();
+            GameState.RunAsP1(index, original);
         }
         finally
         {
             s_swapped = -1;
-            engine.GamePlayers[index] = engine.GamePlayers[0];
-            engine.GamePlayers[0] = saved;
         }
     }
 

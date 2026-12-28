@@ -244,6 +244,12 @@ public class SplitScreenSkin : Script
         return index > 0 && index - 1 < players.Count ? players[index - 1].Character : "";
     }
 
+    // The pawn has no controller yet while it spawns
+    private static int GetCharacterIndex(RPawnPlayer self) =>
+        self.Controller != null && Game.GetGameInfo() is RGameInfo gameInfo
+            ? gameInfo.GetPlayerCharacterIndex(self.Controller)
+            : s_spawningIndex;
+
     // The suit an extra player picked, when they're a different character from P1
     // and their own slot is still the character they picked. Null otherwise.
     private static RAddContentPlayerCharacterMesh? OwnSlotSuit(RPawnPlayer self, out int index)
@@ -255,10 +261,7 @@ public class SplitScreenSkin : Script
         }
 
         var gri = Game.GetGameRI();
-        index =
-            self.Controller != null && Game.GetGameInfo() is RGameInfo gameInfo
-                ? gameInfo.GetPlayerCharacterIndex(self.Controller)
-                : s_spawningIndex;
+        index = GetCharacterIndex(self);
 
         var players = SplitScreen.Config.Players;
         if (
@@ -296,10 +299,7 @@ public class SplitScreenSkin : Script
         }
 
         var gri = Game.GetGameRI();
-        index =
-            self.Controller != null && Game.GetGameInfo() is RGameInfo gameInfo
-                ? gameInfo.GetPlayerCharacterIndex(self.Controller)
-                : s_spawningIndex;
+        index = GetCharacterIndex(self);
 
         if (gri == null || index <= 0 || index >= gri.PlayerCharacters.Count)
         {

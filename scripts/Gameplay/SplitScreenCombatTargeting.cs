@@ -6,16 +6,11 @@ namespace Etkramer.SplitScreen.Gameplay;
 [Script]
 public sealed class SplitScreenCombatTargeting : Script
 {
-    private static bool IsSplitScreenActive()
-    {
-        return Game.GetEngine().GamePlayers.Count >= 2;
-    }
-
     [Redirect(typeof(RPawnCombat), nameof(RPawnCombat.IsVulnerableToPawn))]
     private static bool IsVulnerableToPawnRedirect(RPawnCombat self, RPawnCombat attacker)
     {
         if (
-            IsSplitScreenActive()
+            GameState.IsMultiplayer()
             && self is RPawnVillain
             && attacker is RPawnPlayer
             && self.IsRagdoll()

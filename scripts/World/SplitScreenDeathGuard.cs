@@ -55,7 +55,7 @@ public class SplitScreenDeathGuard : Script
         // which runs the normal fade, game over and checkpoint reload.
         if (
             index > 0
-            && Game.GetEngine().GamePlayers[0]?.Actor is RPlayerController p1
+            && GameState.P1 is { } p1
             && p1.Pawn is RPawnPlayer p1Pawn
             && p1Pawn.Health > 0
         )
@@ -217,7 +217,7 @@ public class SplitScreenDeathGuard : Script
         {
             s_gameOverPawn = null;
             Debug.Log(
-                $"SplitScreenDeathGuard: game over triggered on P{ControllerIndex(self) + 1} (state {self.GetStateName()}, "
+                $"SplitScreenDeathGuard: game over triggered on P{GameState.GetPlayerIndex(self) + 1} (state {self.GetStateName()}, "
                     + $"pawn={self.Pawn?.Name.ToString() ?? "none"}); {DescribeAll()}"
             );
         }
@@ -231,7 +231,7 @@ public class SplitScreenDeathGuard : Script
         if (GameState.IsMultiplayer())
         {
             Debug.Log(
-                $"SplitScreenDeathGuard: game over movie '{movieName}' on P{ControllerIndex(self) + 1}; {DescribeAll()}"
+                $"SplitScreenDeathGuard: game over movie '{movieName}' on P{GameState.GetPlayerIndex(self) + 1}; {DescribeAll()}"
             );
         }
 
@@ -244,7 +244,7 @@ public class SplitScreenDeathGuard : Script
         if (GameState.IsMultiplayer())
         {
             Debug.Log(
-                $"SplitScreenDeathGuard: P{ControllerIndex(self) + 1} PawnDied({inPawn?.Name.ToString() ?? "none"}), "
+                $"SplitScreenDeathGuard: P{GameState.GetPlayerIndex(self) + 1} PawnDied({inPawn?.Name.ToString() ?? "none"}), "
                     + $"{(inPawn != null ? Describe(inPawn) : "")}"
             );
         }
@@ -258,7 +258,7 @@ public class SplitScreenDeathGuard : Script
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.UnPossess), AllowSubtypes = true)]
     private static void UnPossessRedirect(RPlayerController self)
     {
-        var index = ControllerIndex(self);
+        var index = GameState.GetPlayerIndex(self);
         if (GameState.IsMultiplayer() && index >= 0)
         {
             Debug.Log(
@@ -284,14 +284,14 @@ public class SplitScreenDeathGuard : Script
         bool bVehicleTransition
     )
     {
-        var index = ControllerIndex(self);
+        var index = GameState.GetPlayerIndex(self);
         if (!GameState.IsMultiplayer() || index < 0)
         {
             self.Possess(inPawn, bVehicleTransition);
             return;
         }
 
-        var owner = inPawn?.Controller != null ? ControllerIndex(inPawn.Controller) : -1;
+        var owner = inPawn?.Controller != null ? GameState.GetPlayerIndex(inPawn.Controller) : -1;
         Debug.Log(
             $"SplitScreenDeathGuard: P{index + 1} Possess({inPawn?.Name.ToString() ?? "none"}"
                 + $"{(owner >= 0 ? $", held by P{owner + 1}" : "")})"
@@ -355,35 +355,12 @@ public class SplitScreenDeathGuard : Script
             return false;
         }
 
-        var target = buddy.Location + new Vector3(0f, 0f, 50f);
-        if (pawn is RPawn rpawn)
-        {
-            rpawn.SetLocationIgnoringCollision(target);
-        }
-        else
-        {
-            pawn.SetLocation(target);
-        }
-        pawn.SetRotation(buddy.Rotation);
-        pawn.Velocity = default;
+        GameState.Teleport(pawn, buddy.Location + new Vector3(0f, 0f, 50f), buddy.Rotation);
 
         Debug.Log(
             $"SplitScreenDeathGuard: respawned P{index + 1} next to another player instead of a game over"
         );
         return true;
-    }
-
-    private static int ControllerIndex(Controller controller)
-    {
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 0; i < players.Count; i++)
-        {
-            if (ReferenceEquals(players[i]?.Actor, controller))
-            {
-                return i;
-            }
-        }
-        return -1;
     }
 
     [Redirect(typeof(RGameInfo), nameof(RGameInfo.GameOver), AllowSubtypes = true)]
@@ -406,13 +383,9 @@ public class SplitScreenDeathGuard : Script
     // Why an extra player's death should be undone, or null to let it happen
     private static string? RescueReason(string cause)
     {
-        var players = Game.GetEngine().GamePlayers;
-        if (players[0]?.Actor is RPlayerController p1)
+        if (GameState.P1 is { } p1 && GameState.IsInCutscene(p1))
         {
-            if (p1.bCinematicMode || p1.bForceCinematicMode || p1.IsMatineePlaing())
-            {
-                return "P1 is in a cutscene";
-            }
+            return "P1 is in a cutscene";
         }
 
         if (
@@ -445,16 +418,7 @@ public class SplitScreenDeathGuard : Script
             || pawn.Location.Z < p1Pawn.Location.Z - 500f
         )
         {
-            var target = p1Pawn.Location + new Vector3(0f, 0f, 50f);
-            if (pawn is RPawn rpawn)
-            {
-                rpawn.SetLocationIgnoringCollision(target);
-            }
-            else
-            {
-                pawn.SetLocation(target);
-            }
-            pawn.SetRotation(p1Pawn.Rotation);
+            GameState.Teleport(pawn, p1Pawn.Location + new Vector3(0f, 0f, 50f), p1Pawn.Rotation);
         }
 
         pawn.Velocity = default;

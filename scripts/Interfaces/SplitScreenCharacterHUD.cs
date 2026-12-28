@@ -17,7 +17,7 @@ public class SplitScreenCharacterHUD : Script
     private static void SetGadgetIconNameRedirect(RHudExtensionGadgets self, FString name)
     {
         var iconName = name.ToString() ?? "";
-        var index = PlayerIndex(self.RPC);
+        var index = GameState.GetPlayerIndex(self.RPC);
         var acronym = Acronym(index);
         if (
             index > 0
@@ -66,18 +66,5 @@ public class SplitScreenCharacterHUD : Script
         }
 
         return gri.PlayerCharacters[slot].CharacterData?.CharacterAcronym.ToString() ?? "";
-    }
-
-    private static int PlayerIndex(Controller? controller)
-    {
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 0; i < players.Count; i++)
-        {
-            if (controller != null && ReferenceEquals(players[i]?.Actor, controller))
-            {
-                return i;
-            }
-        }
-        return -1;
     }
 }

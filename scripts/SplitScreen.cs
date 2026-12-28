@@ -224,9 +224,7 @@ public class SplitScreen : Script
         for (var i = 1; i < engine.GamePlayers.Count; i++)
         {
             var pawn = GameState.GetPlayerPawn(i);
-            pawn.SetLocationIgnoringCollision(self.Location);
-            pawn.SetRotation(self.Rotation);
-            pawn.Velocity = default;
+            GameState.Teleport(pawn, self.Location, self.Rotation);
         }
     }
 
@@ -260,9 +258,7 @@ public class SplitScreen : Script
             }
 
             var pawn = GameState.GetPlayerPawn(i);
-            pawn.SetLocationIgnoringCollision(Pos);
-            pawn.SetRotation(Rot);
-            pawn.Velocity = default;
+            GameState.Teleport(pawn, Pos, Rot);
         }
     }
 
