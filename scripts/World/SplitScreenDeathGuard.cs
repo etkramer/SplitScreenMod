@@ -173,8 +173,8 @@ public class SplitScreenDeathGuard : Script
         self.CrushedBy(otherPawn);
     }
 
-    [Redirect(typeof(Pawn), nameof(Pawn.FellOutOfWorld), AllowSubtypes = true)]
-    private static void FellOutOfWorldRedirect(Pawn self, Class dmgType)
+    [Redirect(typeof(RPawn), nameof(RPawn.FellOutOfWorld), AllowSubtypes = true)]
+    private static void FellOutOfWorldRedirect(RPawn self, Class dmgType)
     {
         var index = PlayerIndex(self);
         if (GameState.IsMultiplayer() && index > 0)
@@ -189,8 +189,8 @@ public class SplitScreenDeathGuard : Script
         self.FellOutOfWorld(dmgType);
     }
 
-    [Redirect(typeof(Pawn), nameof(Pawn.OutsideWorldBounds), AllowSubtypes = true)]
-    private static void OutsideWorldBoundsRedirect(Pawn self)
+    [Redirect(typeof(RPawn), nameof(RPawn.OutsideWorldBounds), AllowSubtypes = true)]
+    private static void OutsideWorldBoundsRedirect(RPawn self)
     {
         var index = PlayerIndex(self);
         if (GameState.IsMultiplayer() && index > 0)
@@ -347,7 +347,7 @@ public class SplitScreenDeathGuard : Script
         }
 
         gameInfo.RestartPlayer(pc);
-        if (pc.Pawn is not { } pawn)
+        if (pc.Pawn is not RPawn pawn)
         {
             Debug.Log(
                 $"SplitScreenDeathGuard: couldn't respawn P{index + 1}, letting the game over happen"
@@ -403,7 +403,7 @@ public class SplitScreenDeathGuard : Script
     }
 
     // Heal and put next to P1
-    private static void Rescue(Pawn pawn)
+    private static void Rescue(RPawn pawn)
     {
         pawn.Health = Math.Max(pawn.Health, pawn.HealthMax);
 

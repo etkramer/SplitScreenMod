@@ -82,16 +82,9 @@ public static class GameState
     /// <summary>
     /// Moves a pawn somewhere else and stops it.
     /// </summary>
-    public static void Teleport(Pawn pawn, Vector3 location, Rotator rotation)
+    public static void Teleport(RPawn pawn, Vector3 location, Rotator rotation)
     {
-        if (pawn is RPawn rpawn)
-        {
-            rpawn.SetLocationIgnoringCollision(location);
-        }
-        else
-        {
-            pawn.SetLocation(location);
-        }
+        pawn.SetLocationIgnoringCollision(location);
         pawn.SetRotation(rotation);
         pawn.Velocity = default;
     }
