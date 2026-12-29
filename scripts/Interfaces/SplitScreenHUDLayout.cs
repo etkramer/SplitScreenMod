@@ -49,19 +49,11 @@ public sealed class SplitScreenHUDLayout : Script
     /// GASCapabilitiesCtorFunction::GetMember copies the movie's GViewport to the stack and returns
     /// BufferWidth or BufferHeight. The patch changes which fields it reads.
     /// </remarks>
-    public override unsafe void Main()
+    public override void Main()
     {
         // The stack offsets in "mov eax, [esp+...]"
-        var x = MemUtil.GetPointer<byte>(GameBuild.Offset(epic: 0xB95B8B, steam: 0xBA48EB));
-        var y = MemUtil.GetPointer<byte>(GameBuild.Offset(epic: 0xB95C3C, steam: 0xBA499C));
-        if (
-            PInvoke.VirtualProtect((nint)x, 1, 0x40, out _)
-            && PInvoke.VirtualProtect((nint)y, 1, 0x40, out _)
-        )
-        {
-            *x = 0x3C; // Width
-            *y = 0x40; // Height
-        }
+        GameBuild.Patch(GameBuild.Offset(epic: 0xB95B8B, steam: 0xBA48EB), 0x3C); // Width
+        GameBuild.Patch(GameBuild.Offset(epic: 0xB95C3C, steam: 0xBA499C), 0x40); // Height
     }
 
     /// <summary>

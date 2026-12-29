@@ -27,14 +27,14 @@ public sealed class SplitScreenEffectEdges : Script
     /// </summary>
     public override unsafe void Main()
     {
+        // Never freed, since the game reads it whenever it draws an effect
+        var matrix = (Matrix4x4*)NativeMemory.Alloc((nuint)sizeof(Matrix4x4));
+        *matrix = Matrix4x4.CreateTranslation(-Shift, Shift, 0f);
+
         // The operand of "push offset FMatrix::Identity"
-        var operand = MemUtil.GetPointer<IntPtr>(GameBuild.Offset(epic: 0x201F8A, steam: 0x201BFA));
-        if (PInvoke.VirtualProtect((IntPtr)operand, (nuint)sizeof(IntPtr), 0x40, out _))
-        {
-            // Never freed, since the game reads it whenever it draws an effect
-            var matrix = (Matrix4x4*)NativeMemory.Alloc((nuint)sizeof(Matrix4x4));
-            *matrix = Matrix4x4.CreateTranslation(-Shift, Shift, 0f);
-            *operand = (IntPtr)matrix;
-        }
+        GameBuild.Patch(
+            GameBuild.Offset(epic: 0x201F8A, steam: 0x201BFA),
+            BitConverter.GetBytes((int)matrix)
+        );
     }
 }
