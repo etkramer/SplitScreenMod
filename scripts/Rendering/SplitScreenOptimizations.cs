@@ -10,15 +10,30 @@ namespace Etkramer.SplitScreen.Rendering;
 /// to the player.
 /// </summary>
 /// <remarks>
+/// Changes two limits of every view:
+/// <list type="bullet">
+/// <item>
 /// Buildings switch to their simple version closer to the player, at about the same size on screen
 /// as in solo play. Details that belong to a building, like snow on its roof, disappear with the
 /// switch. Particles also fade out closer to the player.
-/// The game applies the new limit when <see cref="SplitScreenCulling"/> runs its
+/// </item>
+/// <item>
+/// Small distant objects are skipped, which only the Xbox version does by default.
+/// </item>
+/// </list>
+/// The game applies the new limits when <see cref="SplitScreenCulling"/> runs its
 /// culling for each view.
 /// </remarks>
 [Script]
 public sealed unsafe class SplitScreenOptimizations : Script
 {
+    /// <summary>
+    /// The Xbox version's GCullAreaInPixels, which is never set on PC, so small objects are always
+    /// drawn there. Higher values skip objects sooner. At 25, they disappear when the side of their
+    /// cull area is about 12.5 pixels long.
+    /// </summary>
+    const float CullAreaInPixels = 25f;
+
     /// <summary>
     /// Tangent of half the vertical FOV at which the game doesn't extend the building distance: 70
     /// degrees wide in 4:3.
@@ -44,11 +59,12 @@ public sealed unsafe class SplitScreenOptimizations : Script
     }
 
     /// <summary>
-    /// Replaces the building distance of every view just before the game renders them.
+    /// Replaces the limits of every view just before the game renders them.
     /// </summary>
     /// <remarks>
-    /// The FSceneView constructor has already set it, but ignores the size of the view. Solo play has
-    /// a single view and keeps the game's own value.
+    /// The FSceneView constructor has already set both limits, but the one for buildings ignores the
+    /// size of the view, and the one for small objects is infinite on PC. Solo play has a single
+    /// view and keeps the game's own limits.
     /// </remarks>
     static IntPtr BeginRenderingViewFamilyDetour(IntPtr canvas, ViewFamily* family)
     {
@@ -58,6 +74,7 @@ public sealed unsafe class SplitScreenOptimizations : Script
             {
                 var view = family->Views[i];
                 view->MassiveLodFovScale = GetBuildingScale(view);
+                view->ScreenAreaCullValue = GetSmallObjectScale(view);
             }
         }
 
@@ -88,6 +105,17 @@ public sealed unsafe class SplitScreenOptimizations : Script
         // Squared because the game compares squared distances
         return scale * scale;
     }
+
+    /// <summary>
+    /// Gets the <see cref="SceneView.ScreenAreaCullValue"/> that fits the height of a view.
+    /// </summary>
+    /// <remarks>
+    /// Uses the formula of the Xbox version, but with the view's real height instead of a fixed 720
+    /// pixels. It only affects objects that have a cull area in the game's files. That value can be
+    /// too low, so some objects disappear while they still look big, like a few neon signs.
+    /// </remarks>
+    static float GetSmallObjectScale(SceneView* view) =>
+        view->ProjectionY * view->Height / CullAreaInPixels;
 
     /// <summary>
     /// The start of FSceneViewFamily, which holds the views of all players in a frame.
@@ -122,6 +150,12 @@ public sealed unsafe class SplitScreenOptimizations : Script
         /// </summary>
         [FieldOffset(180)]
         public float ProjectionY;
+
+        /// <summary>
+        /// Scales the distance from which small objects are skipped.
+        /// </summary>
+        [FieldOffset(1636)]
+        public float ScreenAreaCullValue;
 
         /// <summary>
         /// Scales the squared distance up to which detailed buildings are drawn. Its square root
