@@ -28,16 +28,7 @@ public sealed unsafe class SplitScreenCulling : Script
         // Culling for one player marks objects as checked this frame, so the next player's check for
         // "last frame" failed and drew them even behind walls. Accept both (jz -> jae)
         var processPrimitiveCulling = GameBuild.Offset(epic: 0x5A9330, steam: 0x5A7730);
-        var jump = MemUtil.GetPointer<byte>(processPrimitiveCulling + 0x65B);
-        if (PInvoke.VirtualProtect((nint)jump, 1, 0x40, out var oldProtect))
-        {
-            *jump = 0x73;
-            PInvoke.VirtualProtect((nint)jump, 1, oldProtect, out _);
-        }
-        else
-        {
-            Debug.LogWarning("Occlusion patch: VirtualProtect failed");
-        }
+        GameBuild.Patch(processPrimitiveCulling + 0x65B, 0x73);
 
         s_performViewFrustumCullingBase = DetourUtil.NewDetour<PerformViewFrustumCullingDelegate>(
             GameBuild.Offset(epic: 0x5A9AA0, steam: 0x5A7EA0),

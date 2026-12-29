@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Etkramer.SplitScreen.Native;
-using Process = System.Diagnostics.Process;
+using static Etkramer.SplitScreen.Native.GameBuild;
 
 namespace Etkramer.SplitScreen.Rendering;
 
@@ -106,21 +106,6 @@ public sealed class SplitScreenRenderingDOF : Script
             Patch(render + 0x160, 0x90, 0x90, 0x90);
             Patch(render + 0x1CA, 0x90, 0x90, 0x90);
         }
-    }
-
-    private static void Patch(IntPtr offset, params byte[] bytes)
-    {
-        var address = Process.GetCurrentProcess().MainModule!.BaseAddress + offset;
-        var size = (nuint)bytes.Length;
-
-        if (!PInvoke.VirtualProtect(address, size, 0x40, out var oldProtect))
-        {
-            Debug.LogWarning($"Bloom patch at 0x{offset:X}: VirtualProtect failed");
-            return;
-        }
-
-        Marshal.Copy(bytes, 0, address, bytes.Length);
-        PInvoke.VirtualProtect(address, size, oldProtect, out _);
     }
 
     private static void DOFBlurDetour(

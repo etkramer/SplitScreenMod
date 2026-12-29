@@ -66,19 +66,9 @@ public sealed class SplitScreenStreaming : Script
             }
         }
 
-        if (!PInvoke.VirtualProtect((IntPtr)addr, 10, 0x40, out var oldProtect))
-        {
-            Debug.LogWarning("Octree capacity patch: VirtualProtect failed");
-            return;
-        }
-
         // pool B (4E20h) -> FFFF (65535); pool A (2EE0h) -> 4000 (16384).
-        addr[1] = 0xFF;
-        addr[2] = 0xFF;
-        addr[6] = 0x00;
-        addr[7] = 0x40;
-
-        PInvoke.VirtualProtect((IntPtr)addr, 10, oldProtect, out _);
+        GameBuild.Patch(OctreeCapacityCallSiteOffset + 1, 0xFF, 0xFF);
+        GameBuild.Patch(OctreeCapacityCallSiteOffset + 6, 0x00, 0x40);
 
         Debug.Log("Octree pools raised: leaf 20000->65535, branch 12000->16384");
     }
