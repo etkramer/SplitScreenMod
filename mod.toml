@@ -22,6 +22,11 @@ first_controller_plays_p2 = false
 # Neither stretches the image. Three and four players always fill the screen.
 letterboxing = false
 
+# Turn this on if the game runs slowly in split-screen:
+#   true  = draw less detail far away (causes more pop in)
+#   false = draw the same detail as in solo play
+optimizations = false
+
 # The characters of P2, P3 and P4, in that order. Each entry is a character and
 # a suit, such as ["Playable_Batman", "Beyond"]. "Std" is the default suit.
 # All three entries are required, even if you play with fewer players.
