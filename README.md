@@ -3,7 +3,7 @@
 <img width="910" height="512" alt="image2" src="https://github.com/user-attachments/assets/6c79721c-43c1-4f48-bd84-215023368ea3" />
 
 ## 📖 About
-Adds support for 2-player split-screen to Batman: Arkham City, allowing you to play through the main story and challenge maps with multiple players.
+Adds support for split-screen with up to 4 players to Batman: Arkham City, allowing you to play through the main story and challenge maps together.
 
 Based on [BmSDK](https://bmsdk.dev), a C# modding framework for the game built by the same creators as the split-screen mod. Leave a star on both repos if you have fun with this!
 
