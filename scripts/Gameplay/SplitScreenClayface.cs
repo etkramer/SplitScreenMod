@@ -42,8 +42,7 @@ public sealed class SplitScreenClayface : Script
 
     private static void Retarget(RBMPawnAI? host, RPawnPlayer? current, Action<RPawnPlayer> set)
     {
-        var players = Game.GetEngine().GamePlayers;
-        if (players.Count < 2 || host == null)
+        if (!GameState.IsMultiplayer() || host == null)
         {
             return;
         }
@@ -51,13 +50,8 @@ public sealed class SplitScreenClayface : Script
         RPawnPlayer? closest = null;
         var closestDistance = float.MaxValue;
         var currentDistance = float.MaxValue;
-        for (var i = 0; i < players.Count; i++)
+        foreach (var player in GameState.GetLivingPlayers())
         {
-            if (players[i]?.Actor?.Pawn is not RPawnPlayer player || player.Health <= 0)
-            {
-                continue;
-            }
-
             var distance = Vector3.Distance(host.Location, player.Location);
             if (ReferenceEquals(player, current))
             {

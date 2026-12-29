@@ -103,8 +103,7 @@ public sealed class SplitScreenStreaming : Script
     // "right next to P2", so we suppress the refresh while a second player exists.
     private static void RefreshLateAndFarLevelsDetour(IntPtr self)
     {
-        var engine = Game.GetEngine();
-        if (engine != null && engine.GamePlayers.Count > 1)
+        if (GameState.IsMultiplayer())
         {
             return;
         }

@@ -219,28 +219,12 @@ public class SplitScreenSequencer : Script
     // Real player index of a controller, even while players are swapped
     private static int ControllerIndex(Controller? controller)
     {
-        if (controller == null)
+        var index = GameState.GetPlayerIndex(controller);
+        if (s_swapped > 0 && index == 0)
         {
-            return -1;
+            return s_swapped;
         }
-
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 0; i < players.Count; i++)
-        {
-            if (ReferenceEquals(players[i]?.Actor, controller))
-            {
-                if (s_swapped > 0 && i == 0)
-                {
-                    return s_swapped;
-                }
-                if (s_swapped > 0 && i == s_swapped)
-                {
-                    return 0;
-                }
-                return i;
-            }
-        }
-        return -1;
+        return s_swapped > 0 && index == s_swapped ? 0 : index;
     }
 
     // Runs the screen code as its real user, then leaves the screen reading that
@@ -262,13 +246,6 @@ public class SplitScreenSequencer : Script
 
         try
         {
-            if (index == 0)
-            {
-                movie.LocalPlayerOwnerIndex = 0;
-                original();
-                return;
-            }
-
             // Slot 0 is this player during the swap
             AsPlayer(index, () =>
             {
@@ -286,31 +263,20 @@ public class SplitScreenSequencer : Script
     // (nested call) or are P1, it just runs it.
     private static void AsPlayer(int index, Action original)
     {
-        var engine = Game.GetEngine();
-        if (
-            s_swapped >= 0
-            || index <= 0
-            || index >= engine.GamePlayers.Count
-            || !GameState.IsMultiplayer()
-        )
+        if (s_swapped >= 0 || index <= 0 || index >= Game.GetEngine().GamePlayers.Count)
         {
             original();
             return;
         }
 
-        var saved = engine.GamePlayers[0];
-        engine.GamePlayers[0] = engine.GamePlayers[index];
-        engine.GamePlayers[index] = saved;
         s_swapped = index;
         try
         {
-            original();
+            GameState.RunAsP1(index, original);
         }
         finally
         {
             s_swapped = -1;
-            engine.GamePlayers[index] = engine.GamePlayers[0];
-            engine.GamePlayers[0] = saved;
         }
     }
 

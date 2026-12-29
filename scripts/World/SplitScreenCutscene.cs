@@ -42,7 +42,7 @@ public class SplitScreenCutscene : Script
         var now = Environment.TickCount64;
         if (IsLocked(p1) || p1.IsMatineePlaing())
         {
-            s_afterCutscene = p1.bCinematicMode || p1.bForceCinematicMode || p1.IsMatineePlaing();
+            s_afterCutscene = GameState.IsInCutscene(p1);
             s_p1FreeSince = now;
             s_checkedDistance = false;
             Array.Clear(s_lockedSince);
@@ -147,9 +147,7 @@ public class SplitScreenCutscene : Script
             }
 
             Debug.Log($"SplitScreenCutscene: P{i + 1} left behind by cutscene, bringing to P1");
-            pawn.SetLocationIgnoringCollision(p1Pawn.Location);
-            pawn.SetRotation(p1Pawn.Rotation);
-            pawn.Velocity = default;
+            GameState.Teleport(pawn, p1Pawn.Location, p1Pawn.Rotation);
         }
     }
 }

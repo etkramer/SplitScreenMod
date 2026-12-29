@@ -1,6 +1,5 @@
 using BmSDK;
 using BmSDK.BmGame;
-using BmSDK.Engine;
 
 namespace Etkramer.SplitScreen.World;
 
@@ -29,16 +28,12 @@ public class SplitScreenDoors : Script
     )]
     private static void InteractRedirect(RLevelTransitionDoorBase self, RPlayerController PC)
     {
-        var engine = Game.GetEngine();
-        if (
-            self is BmSDK.BmScript.RLevelTransitionDoor
-            && engine.GamePlayers[0]?.Actor is RPlayerController { Pawn: not null } p1
-        )
+        if (self is BmSDK.BmScript.RLevelTransitionDoor && GameState.P1 is { Pawn: not null } p1)
         {
             PC = p1;
         }
 
-        RunAsPlayer(PC, () => self.Interact(PC));
+        GameState.RunAsP1(GameState.GetPlayerIndex(PC), () => self.Interact(PC));
 
         if (self.IsInState("WaitingForLoad") || self.IsInState("Entering"))
         {
@@ -60,14 +55,8 @@ public class SplitScreenDoors : Script
         FName previousStateName
     )
     {
-        if (s_openers.TryGetValue(self, out var opener))
-        {
-            RunAsPlayer(opener, () => self.BeginState(previousStateName));
-        }
-        else
-        {
-            self.BeginState(previousStateName);
-        }
+        var index = GameState.GetPlayerIndex(s_openers.GetValueOrDefault(self));
+        GameState.RunAsP1(index, () => self.BeginState(previousStateName));
     }
 
     /// <summary>
@@ -84,14 +73,10 @@ public class SplitScreenDoors : Script
         self.EndState(nextStateName);
         s_openers.Remove(self);
 
-        var players = Game.GetEngine().GamePlayers;
-        for (var i = 1; i < players.Count; i++)
+        foreach (var player in GameState.GetOtherPlayers().Where(player => player.bOpeningDoor))
         {
-            if (players[i]?.Actor is RPlayerController { bOpeningDoor: true } pc)
-            {
-                pc.bOpeningDoor = false;
-                pc.SetInvisibleToHelicopters(false);
-            }
+            player.bOpeningDoor = false;
+            player.SetInvisibleToHelicopters(false);
         }
     }
 
@@ -116,56 +101,9 @@ public class SplitScreenDoors : Script
         var opener = self is RLevelTransitionDoorBase door
             ? s_openers.GetValueOrDefault(door, PC)
             : PC;
-        if (opener?.CombatPawn is not { } openerPawn)
+        if (opener?.CombatPawn is { } openerPawn)
         {
-            return;
+            GameState.TeleportOthers(opener, openerPawn.Location, openerPawn.Rotation);
         }
-
-        foreach (var player in Game.GetEngine().GamePlayers)
-        {
-            if (player?.Actor is RPlayerController pc && pc != opener && pc.CombatPawn is { } pawn)
-            {
-                pawn.SetLocationIgnoringCollision(openerPawn.Location);
-                pawn.SetRotation(openerPawn.Rotation);
-                pawn.Velocity = default;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Runs the action with the player in P1's slot, which is where the game looks up "the" player.
-    /// </summary>
-    private static void RunAsPlayer(RPlayerController pc, Action action)
-    {
-        var engine = Game.GetEngine();
-        var players = engine.GamePlayers;
-        var index = FindPlayerIndex(engine, pc);
-        if (index <= 0)
-        {
-            action();
-            return;
-        }
-
-        (players[0], players[index]) = (players[index], players[0]);
-        try
-        {
-            action();
-        }
-        finally
-        {
-            (players[0], players[index]) = (players[index], players[0]);
-        }
-    }
-
-    private static int FindPlayerIndex(GameEngine engine, RPlayerController pc)
-    {
-        for (var i = 0; i < engine.GamePlayers.Count; i++)
-        {
-            if (ReferenceEquals(engine.GamePlayers[i]?.Actor, pc))
-            {
-                return i;
-            }
-        }
-        return -1;
     }
 }

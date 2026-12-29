@@ -97,8 +97,7 @@ public sealed class SplitScreenPredator : Script
     [Redirect(typeof(RPawnPlayer), nameof(RPawnPlayer.V2PredTriggerSpotted))]
     private static void V2PredTriggerSpottedRedirect(RPawnPlayer self, RBMAIController spotter)
     {
-        var engine = Game.GetEngine();
-        if (engine != null && engine.GamePlayers.Count >= 2)
+        if (GameState.IsMultiplayer())
         {
             RetargetAttackCoordinator(self);
         }

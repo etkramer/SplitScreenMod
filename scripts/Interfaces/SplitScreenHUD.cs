@@ -78,17 +78,16 @@ public sealed class SplitScreenHUD : Script
     {
         self.DrawTransition(canvas);
 
-        var players = Game.GetEngine().GamePlayers;
-        if (!GameState.IsMultiplayer() || players[0]?.Actor is not RPlayerController p1)
+        if (!GameState.IsMultiplayer() || GameState.P1 is not { } p1)
         {
             return;
         }
 
         // bGFxHideHUD is set while the goals of a predator challenge are open
         var isVisible = p1 is { PauseMenuMovie: null, BackScreenMovie: null, bGFxHideHUD: false };
-        for (var i = 1; i < players.Count; i++)
+        foreach (var player in GameState.GetOtherPlayers())
         {
-            (players[i]?.Actor as RPlayerController)?.HudMovieNew?.UpdateHudVisibility(isVisible);
+            player.HudMovieNew?.UpdateHudVisibility(isVisible);
         }
     }
 
@@ -105,15 +104,14 @@ public sealed class SplitScreenHUD : Script
         self.ShowRoomName(roomName, bForceInCinematicMode);
 
         // The calls below run this redirect again for each player, so only P1's may pass it on
-        var players = Game.GetEngine().GamePlayers;
-        if (players[0]?.Actor != self)
+        if (self != GameState.P1)
         {
             return;
         }
 
-        for (var i = 1; i < players.Count; i++)
+        foreach (var player in GameState.GetOtherPlayers())
         {
-            (players[i]?.Actor as RPlayerController)?.ShowRoomName(roomName, bForceInCinematicMode);
+            player.ShowRoomName(roomName, bForceInCinematicMode);
         }
     }
 

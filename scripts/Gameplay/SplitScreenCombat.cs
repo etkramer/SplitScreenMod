@@ -12,11 +12,6 @@ public sealed class SplitScreenCombat : Script
     private const float CurrentTargetBonus = 1500.0f;
     private const float DistanceScoreScale = 0.01f;
 
-    private static bool IsSplitScreenActive()
-    {
-        return Game.GetEngine()?.GamePlayers.Count >= 2;
-    }
-
     private static bool IsRegisteredPlayer(RGameRI gri, RPawnPlayer player)
     {
         if (gri == null || player == null)
@@ -35,28 +30,6 @@ public sealed class SplitScreenCombat : Script
         return false;
     }
 
-    private static List<RPawnPlayer> GetLocalPlayers()
-    {
-        var players = new List<RPawnPlayer>();
-        var engine = Game.GetEngine();
-        if (engine == null)
-        {
-            return players;
-        }
-
-        for (var i = 0; i < engine.GamePlayers.Count; i++)
-        {
-            if (engine.GamePlayers[i]?.Actor?.Pawn is not RPawnPlayer player || player.Health <= 0)
-            {
-                continue;
-            }
-
-            players.Add(player);
-        }
-
-        return players;
-    }
-
     private static RPawnPlayer? ChooseBestLocalPlayer(
         Actor source,
         RBMAIController aiController,
@@ -69,7 +42,7 @@ public sealed class SplitScreenCombat : Script
             return null;
         }
 
-        var localPlayers = GetLocalPlayers();
+        var localPlayers = GameState.GetLivingPlayers();
         if (localPlayers.Count == 0)
         {
             return null;
@@ -147,7 +120,7 @@ public sealed class SplitScreenCombat : Script
             return null;
         }
 
-        var localPlayers = GetLocalPlayers();
+        var localPlayers = GameState.GetLivingPlayers();
         if (localPlayers.Count == 0)
         {
             return null;
@@ -223,7 +196,7 @@ public sealed class SplitScreenCombat : Script
 
     private static void RebalanceCombatAssignmentsFor(RPawnVillain? villain)
     {
-        if (!IsSplitScreenActive())
+        if (!GameState.IsMultiplayer())
         {
             return;
         }
@@ -265,7 +238,7 @@ public sealed class SplitScreenCombat : Script
             return;
         }
 
-        var localPlayers = GetLocalPlayers();
+        var localPlayers = GameState.GetLivingPlayers();
         if (localPlayers.Count < 2)
         {
             return;
@@ -297,7 +270,7 @@ public sealed class SplitScreenCombat : Script
     private static void EnsureSplitScreenGameRIPlayers()
     {
         var gri = Game.GetGameRI();
-        var localPlayers = GetLocalPlayers();
+        var localPlayers = GameState.GetLivingPlayers();
         if (gri == null || localPlayers.Count < 2)
         {
             return;
@@ -320,7 +293,7 @@ public sealed class SplitScreenCombat : Script
 
     private static void TickExtraPlayerRoomStates(RGameInfo gameInfo, float deltaTime)
     {
-        var localPlayers = GetLocalPlayers();
+        var localPlayers = GameState.GetLivingPlayers();
         if (localPlayers.Count < 2)
         {
             return;
@@ -380,7 +353,7 @@ public sealed class SplitScreenCombat : Script
     [Redirect(typeof(RGameInfo), nameof(RGameInfo.Tick))]
     private static void GameInfoTickRedirect(RGameInfo self, float deltaTime)
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             EnsureSplitScreenGameRIPlayers();
             EnsureSplitScreenPlayerAlerts(self);
@@ -388,7 +361,7 @@ public sealed class SplitScreenCombat : Script
 
         self.Tick(deltaTime);
 
-        if (!IsSplitScreenActive())
+        if (!GameState.IsMultiplayer())
         {
             return;
         }
@@ -405,7 +378,7 @@ public sealed class SplitScreenCombat : Script
         float noiseRadius
     )
     {
-        if (!IsSplitScreenActive())
+        if (!GameState.IsMultiplayer())
         {
             self.CreatePlayerNoise(noiseMaker, noiseRadius);
             return;
@@ -467,7 +440,7 @@ public sealed class SplitScreenCombat : Script
     [Redirect(typeof(RBMAIController), nameof(RBMAIController.FindAlertForPlayer))]
     private static AlertInstance FindAlertForPlayerRedirect(RBMAIController self)
     {
-        return !IsSplitScreenActive() || self.PawnVillain?.bIsSilentPredV2 == true
+        return !GameState.IsMultiplayer() || self.PawnVillain?.bIsSilentPredV2 == true
             ? self.FindAlertForPlayer()
             : ChooseBestAlert(self, (RPawnPlayer)self.PawnVillain!.GetTargetPlayer())
                 ?? self.FindAlertForPlayer();
@@ -476,7 +449,7 @@ public sealed class SplitScreenCombat : Script
     [Redirect(typeof(RBMBehaviour_MoveToBase), nameof(RBMBehaviour_MoveToBase.OnActivate))]
     private static void MoveToOnActivateRedirect(RBMBehaviour_MoveToBase self)
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             RefreshBehaviourBatman(self);
         }
@@ -493,7 +466,7 @@ public sealed class SplitScreenCombat : Script
         float deltaTime
     )
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             RefreshBehaviourBatman(self);
         }
@@ -504,7 +477,7 @@ public sealed class SplitScreenCombat : Script
     [Redirect(typeof(RBM2Behaviour_IdleConfig), nameof(RBM2Behaviour_IdleConfig.UpdateLookAt))]
     private static void UpdateLookAtRedirect(RBM2Behaviour_IdleConfig self, float deltaTime)
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             RefreshBehaviourBatman(self);
         }
@@ -521,7 +494,7 @@ public sealed class SplitScreenCombat : Script
         float deltaTime
     )
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             RefreshBehaviourBatman(self);
         }
@@ -529,7 +502,7 @@ public sealed class SplitScreenCombat : Script
         var result = self.CheckForCloseProximity(deltaTime);
 
         if (
-            !IsSplitScreenActive()
+            !GameState.IsMultiplayer()
             || self.CSOptions.bStartCombatOnLOS == false
             || self.CSOptions.bCombatTriggered
             || self.HostController?.bInCombat == true
@@ -560,7 +533,7 @@ public sealed class SplitScreenCombat : Script
         bool bForceIntoCombat = false
     )
     {
-        if (IsSplitScreenActive())
+        if (GameState.IsMultiplayer())
         {
             RefreshBehaviourBatman(self);
             RetargetVillain(self.Villain, requireVisible: false);
@@ -573,7 +546,7 @@ public sealed class SplitScreenCombat : Script
     [Redirect(typeof(RPawnVillain), nameof(RPawnVillain.CanSeeTargetCombatPawn))]
     private static bool CanSeeTargetCombatPawnRedirect(RPawnVillain self)
     {
-        if (!IsSplitScreenActive() || self.AIController?.bInCombat == true)
+        if (!GameState.IsMultiplayer() || self.AIController?.bInCombat == true)
         {
             return self.CanSeeTargetCombatPawn();
         }

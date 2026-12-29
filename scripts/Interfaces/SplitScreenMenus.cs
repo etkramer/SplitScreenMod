@@ -16,19 +16,12 @@ namespace Etkramer.SplitScreen.Interfaces;
 [Script]
 public sealed class SplitScreenMenus : Script
 {
-    static RPlayerController? P1 => Game.GetEngine().GamePlayers[0]?.Actor as RPlayerController;
-
     /// <summary>
     /// The players to copy P1's pause effect to. Empty for anyone but P1, because copying it calls the
     /// same redirect again for each of them.
     /// </summary>
     static IEnumerable<RPlayerController> GetOthersIfP1(RPlayerController self) =>
-        self == P1
-            ? Game.GetEngine()
-                .GamePlayers.Skip(1)
-                .Select(player => player?.Actor)
-                .OfType<RPlayerController>()
-            : [];
+        self == GameState.P1 ? GameState.GetOtherPlayers() : [];
 
     /// <summary>
     /// The private overload of FGFxEngine::InputKey, which sends a key to one Scaleform movie.
@@ -85,14 +78,15 @@ public sealed class SplitScreenMenus : Script
     /// forces that to false.
     /// </remarks>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenLevelUpOrMap))]
-    static void OpenLevelUpOrMapRedirect(RPlayerController self) => P1?.OpenLevelUpOrMap();
+    static void OpenLevelUpOrMapRedirect(RPlayerController self) =>
+        GameState.P1?.OpenLevelUpOrMap();
 
     /// <summary>
     /// Lets P1 pause for everyone. The game blocks pausing until DelayLiveChecking reaches 0, but only
     /// counts it down for P1.
     /// </summary>
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.ActualPause))]
-    static void ActualPauseRedirect(RPlayerController self) => P1?.ActualPause();
+    static void ActualPauseRedirect(RPlayerController self) => GameState.P1?.ActualPause();
 
     /// <summary>
     /// Opens the pause menu through P1 when the game skips <see cref="RPlayerController.ActualPause"/>,
@@ -101,12 +95,12 @@ public sealed class SplitScreenMenus : Script
     [Redirect(typeof(RPlayerController), nameof(RPlayerController.OpenPauseMovie))]
     static void OpenPauseMovieRedirect(RPlayerController self, FString screen, bool forcePause)
     {
-        if (self == P1)
+        if (self == GameState.P1)
         {
             self.OpenPauseMovie(screen, forcePause);
         }
         // The caller only checked its own controller, which never has a menu open
-        else if (P1 is { PauseMenuMovie: null, bIsDying: false } p1)
+        else if (GameState.P1 is { PauseMenuMovie: null, bIsDying: false } p1)
         {
             p1.OpenPauseMovie(screen, forcePause);
         }
