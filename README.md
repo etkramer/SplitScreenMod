@@ -33,9 +33,9 @@ In game:
 - `[` (left bracket): Swap who is P1 mid-game. Every controller moves up one screen (P2's to P1, P3's to P2... P1's to the last player), so the next person takes over P1's character and screen. With 2 players it simply swaps P1 and P2. With `first_controller_plays_p2` on, the keyboard and mouse move along like a controller
 
 ## ⚙️ Options
-Edit `mod.toml` in the mod folder, under `[options]`:
+Edit `mod.toml` in the mod folder, under `[options]`, and restart the game afterwards:
 
-- `first_controller_plays_p2`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them. Restart the game after changing it
+- `first_controller_plays_p2`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them
 - `2p_horizontal_layout`: split the screen top/bottom (`true`) or side by side (`false`)
 - `letterboxing`: `false` (default) fills each half of the screen with a larger view, with no stretching. `true` adds black bars instead. Only applies to two players
 - `players`: character and suit for P2, P3 and P4, e.g. `["Playable_Batman", "Beyond"]`. Picking the same character as P1 with a different suit works too. You can also pick these from the main menu with C / V / B
