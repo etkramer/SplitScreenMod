@@ -58,7 +58,7 @@ public class SplitScreenSkin : Script
 
     // Player slot of the controller whose pawn is being spawned right now. The pawn
     // builds its mesh during spawn, before it has a controller to ask.
-    static int s_spawningIndex = -1;
+    internal static int SpawningIndex { get; private set; } = -1;
 
     [Redirect(typeof(RGameInfo), nameof(RGameInfo.SpawnDefaultPawnFor), AllowSubtypes = true)]
     private static Pawn SpawnDefaultPawnForRedirect(
@@ -72,15 +72,15 @@ public class SplitScreenSkin : Script
             return self.SpawnDefaultPawnFor(NewPlayer, StartSpot);
         }
 
-        var previous = s_spawningIndex;
-        s_spawningIndex = NewPlayer != null ? self.GetPlayerCharacterIndex(NewPlayer) : -1;
+        var previous = SpawningIndex;
+        SpawningIndex = NewPlayer != null ? self.GetPlayerCharacterIndex(NewPlayer) : -1;
         try
         {
             return self.SpawnDefaultPawnFor(NewPlayer, StartSpot);
         }
         finally
         {
-            s_spawningIndex = previous;
+            SpawningIndex = previous;
         }
     }
 
@@ -248,7 +248,7 @@ public class SplitScreenSkin : Script
     private static int GetCharacterIndex(RPawnPlayer self) =>
         self.Controller != null && Game.GetGameInfo() is RGameInfo gameInfo
             ? gameInfo.GetPlayerCharacterIndex(self.Controller)
-            : s_spawningIndex;
+            : SpawningIndex;
 
     // The suit an extra player picked, when they're a different character from P1
     // and their own slot is still the character they picked. Null otherwise.
