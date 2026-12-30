@@ -7,7 +7,7 @@ namespace Etkramer.SplitScreen.Rendering;
 
 /// <summary>
 /// Keeps views from being stretched. Wide views keep the vertical FOV of solo play and tall ones
-/// the horizontal FOV, but at most that of a 16:9 window.
+/// the horizontal FOV, but at most that of a 4:3 window.
 /// </summary>
 /// <remarks>
 /// The native ULocalPlayer::CalcSceneView gives every view the shape of the whole window,
@@ -18,7 +18,7 @@ namespace Etkramer.SplitScreen.Rendering;
 public sealed class SplitScreenAspect : Script
 {
     /// <summary>The widest window whose full horizontal FOV is kept in tall views.</summary>
-    internal const float MaxKeptAspect = 16f / 9f;
+    internal const float MaxKeptAspect = 4f / 3f;
 
     /// <summary>The widest shape that the game gets to see. Only limited during a camera update.</summary>
     static float s_maxAspect = float.PositiveInfinity;
@@ -43,7 +43,7 @@ public sealed class SplitScreenAspect : Script
     /// Limits how far the game widens the FOV of a camera with the window.
     /// </summary>
     /// <remarks>
-    /// The gameplay camera and some camera actors widen their FOV by this shape. On ultrawide
+    /// The gameplay camera and some camera actors widen their FOV by this shape. On wide
     /// windows, a tall view that keeps all of that width looks zoomed out. The other camera actors
     /// have a fixed FOV and never ask for the shape, so they aren't cropped.
     /// </remarks>
