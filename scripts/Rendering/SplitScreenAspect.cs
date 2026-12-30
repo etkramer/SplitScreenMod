@@ -31,11 +31,26 @@ public sealed class SplitScreenAspect : Script
 
     static GetDesiredAspectRatioDelegate? s_getDesiredAspectRatioBase;
 
+    /// <summary>
+    /// AR3rdPersonCamera::SetFreeCameraConfig, which cameras call when they change their state.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+    delegate void SetFreeCameraConfigDelegate(
+        IntPtr self,
+        R3rdPersonCamera.FFreeCameraConfig config
+    );
+
+    static SetFreeCameraConfigDelegate? s_setFreeCameraConfigBase;
+
     public override void Main()
     {
         s_getDesiredAspectRatioBase = DetourUtil.NewDetour<GetDesiredAspectRatioDelegate>(
             GameBuild.Offset(epic: 0x25A940, steam: 0x25A500),
             GetDesiredAspectRatioDetour
+        );
+        s_setFreeCameraConfigBase = DetourUtil.NewDetour<SetFreeCameraConfigDelegate>(
+            GameBuild.Offset(epic: 0xA2DBE0, steam: 0xA3C4F0),
+            SetFreeCameraConfigDetour
         );
     }
 
@@ -49,6 +64,32 @@ public sealed class SplitScreenAspect : Script
     /// </remarks>
     static float GetDesiredAspectRatioDetour(IntPtr viewport) =>
         MathF.Min(s_getDesiredAspectRatioBase!(viewport), s_maxAspect);
+
+    /// <summary>
+    /// Makes the game pick the camera position that fits the FOV of tall views.
+    /// </summary>
+    /// <remarks>
+    /// Some configs have a second position for 4:3, further behind the player and less far to the
+    /// side. The game chooses by the shape of the window, so tall views would get the one for 16:9
+    /// and show the player too close to the edge.
+    /// </remarks>
+    static unsafe void SetFreeCameraConfigDetour(
+        IntPtr self,
+        R3rdPersonCamera.FFreeCameraConfig config
+    )
+    {
+        var camera = MarshalUtil.ToManaged<R3rdPersonCamera>(&self);
+
+        // The state can also change during a camera update, which still needs its limit afterwards
+        var previousMaxAspect = s_maxAspect;
+        s_maxAspect = GetAspects(camera.PCOwner) is var (windowAspect, stretch)
+            ? MathF.Max(MaxKeptAspect, windowAspect * stretch)
+            : float.PositiveInfinity;
+
+        s_setFreeCameraConfigBase!(self, config);
+
+        s_maxAspect = previousMaxAspect;
+    }
 
     /// <summary>
     /// Gives the camera the shape of its player's view and narrows its FOV in tall views. The game
@@ -72,8 +113,6 @@ public sealed class SplitScreenAspect : Script
         }
 
         var viewAspect = windowAspect * stretch;
-
-        // Only limits tall views, since the others are at least as wide as the window
         s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
 
         self.UpdateCamera(deltaTime);
