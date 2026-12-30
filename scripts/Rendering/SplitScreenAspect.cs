@@ -72,11 +72,9 @@ public sealed class SplitScreenAspect : Script
         }
 
         var viewAspect = windowAspect * stretch;
-        if (stretch < 1f)
-        {
-            // Views that are wider than 16:9 themselves keep their full width
-            s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
-        }
+
+        // Only limits tall views, since the others are at least as wide as the window
+        s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
 
         self.UpdateCamera(deltaTime);
 
