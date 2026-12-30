@@ -1,6 +1,7 @@
-using BmSDK;
+using System.Runtime.InteropServices;
 using BmSDK.BmGame;
 using BmSDK.Engine;
+using Etkramer.SplitScreen.Native;
 
 namespace Etkramer.SplitScreen.Rendering;
 
@@ -19,31 +20,69 @@ public sealed class SplitScreenAspect : Script
     /// <summary>The widest window whose full horizontal FOV is kept in tall views.</summary>
     internal const float MaxKeptAspect = 16f / 9f;
 
+    /// <summary>The widest shape that the game gets to see. Only limited during a camera update.</summary>
+    static float s_maxAspect = float.PositiveInfinity;
+
     /// <summary>
-    /// Gives the camera the shape of its player's view and narrows its FOV in tall views. The game
-    /// resets all of this on every update.
+    /// FViewport::GetDesiredAspectRatio, which returns the shape of the window.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+    delegate float GetDesiredAspectRatioDelegate(IntPtr viewport);
+
+    static GetDesiredAspectRatioDelegate? s_getDesiredAspectRatioBase;
+
+    public override void Main()
+    {
+        s_getDesiredAspectRatioBase = DetourUtil.NewDetour<GetDesiredAspectRatioDelegate>(
+            GameBuild.Offset(epic: 0x25A940, steam: 0x25A500),
+            GetDesiredAspectRatioDetour
+        );
+    }
+
+    /// <summary>
+    /// Limits how far the game widens the FOV of a camera with the window.
     /// </summary>
     /// <remarks>
+    /// The gameplay camera and some camera actors widen their FOV by this shape. On ultrawide
+    /// windows, a tall view that keeps all of that width looks zoomed out. The other camera actors
+    /// have a fixed FOV and never ask for the shape, so they aren't cropped.
+    /// </remarks>
+    static float GetDesiredAspectRatioDetour(IntPtr viewport) =>
+        MathF.Min(s_getDesiredAspectRatioBase!(viewport), s_maxAspect);
+
+    /// <summary>
+    /// Gives the camera the shape of its player's view and narrows its FOV in tall views. The game
+    /// resets the shape on every update.
+    /// </summary>
+    /// <remarks>
+    /// The FOV is limited during the update, so that camera blends and the temporary cameras that copy
+    /// it from CameraCache, for example on death, use the narrowed one. The limit must not stay
+    /// active, because the engine also uses the shape of the window to place the views.
+    /// <para/>
     /// Letterboxed views need the shape too: on ultrawide windows, menu, dialogue and cutscene cameras
     /// ask for 16:9, and the engine would black out the whole screen.
     /// </remarks>
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
     static void UpdateCameraRedirect(R3rdPersonCamera self, float deltaTime)
     {
-        self.UpdateCamera(deltaTime);
-
         if (GetAspects(self.PCOwner) is not var (windowAspect, stretch))
         {
+            self.UpdateCamera(deltaTime);
             return;
         }
 
-        self.bConstrainAspectRatio = true;
-        self.ConstrainedAspectRatio = windowAspect * stretch;
-
+        var viewAspect = windowAspect * stretch;
         if (stretch < 1f)
         {
-            NarrowCachedFov(self, windowAspect, stretch);
+            // Views that are wider than 16:9 themselves keep their full width
+            s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
         }
+
+        self.UpdateCamera(deltaTime);
+
+        s_maxAspect = float.PositiveInfinity;
+        self.bConstrainAspectRatio = true;
+        self.ConstrainedAspectRatio = viewAspect;
     }
 
     /// <summary>
@@ -69,54 +108,11 @@ public sealed class SplitScreenAspect : Script
             return fov;
         }
 
-        // The range that the game's own SetFOV allows
-        return Math.Clamp(ScaleFov(fov, stretch), 1f, 170f);
-    }
-
-    /// <summary>
-    /// Narrows the FOV of a tall view to that of a 16:9 window.
-    /// </summary>
-    /// <remarks>
-    /// Changes CameraCache, because the game copies its FOV into temporary cameras, for example on
-    /// death. They have a fixed FOV, so they keep the narrowed one and the zoom doesn't jump.
-    /// </remarks>
-    static void NarrowCachedFov(R3rdPersonCamera camera, float windowAspect, float stretch)
-    {
-        // Starts from the FOVs of the view targets, since a locked camera's cache is already narrowed
-        var fov = GetNarrowedFov(camera.ViewTarget, windowAspect, stretch);
-        if (camera.PendingViewTarget.Target is not null)
-        {
-            // Follows the camera blend, so that the zoom doesn't jump when it ends
-            var nextFov = GetNarrowedFov(camera.PendingViewTarget, windowAspect, stretch);
-            var time = 1f - camera.BlendTimeToGo / camera.BlendParams.BlendTime;
-            fov = GameObject.FInterpEaseInOut(fov, nextFov, time, camera.BlendParams.BlendExp);
-        }
-
-        var view = camera.CameraCache.POV;
-        view.FOV = fov;
-        camera.CameraCache.POV = view;
-    }
-
-    /// <summary>
-    /// Gets the FOV of a view target, narrowed for a tall view.
-    /// </summary>
-    /// <remarks>
-    /// The gameplay camera and some camera actors widen their FOV with the window. On ultrawide
-    /// windows, a tall view that keeps all of that width looks zoomed out, so it only keeps the
-    /// width of 16:9. The other camera actors have a fixed FOV, which must not be narrowed.
-    /// </remarks>
-    static float GetNarrowedFov(Camera.FTViewTarget view, float windowAspect, float stretch) =>
-        view.Target is CameraActor and not RCameraActor { bUseAspectRatioCorretion: true }
-            ? view.POV.FOV
-            : ScaleFov(view.POV.FOV, Math.Clamp(MaxKeptAspect / windowAspect, stretch, 1f));
-
-    /// <summary>
-    /// Makes the picture of an FOV in degrees wider or narrower by a factor.
-    /// </summary>
-    static float ScaleFov(float fov, float scale)
-    {
         var halfFov = float.DegreesToRadians(fov) / 2f;
-        return float.RadiansToDegrees(2f * MathF.Atan(MathF.Tan(halfFov) * scale));
+        var widened = 2f * MathF.Atan(MathF.Tan(halfFov) * stretch);
+
+        // The range that the game's own SetFOV allows
+        return Math.Clamp(float.RadiansToDegrees(widened), 1f, 170f);
     }
 
     /// <summary>
