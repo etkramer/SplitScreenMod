@@ -94,6 +94,12 @@ public sealed class SplitScreenRenderingDOF : Script
         Patch(RockDOFBlurStepOffset + 0x76, 0x31, 0xC0, 0x90);
         Patch(RockDOFBlurStepOffset + 0xAA, 0x31, 0xC0, 0x90);
 
+        // Bloom blur: always clear the buffer and copy all of it, not only the view's area (jz/jbe ->
+        // nop). Otherwise the glow of a larger view drawn before leaks in at the edge
+        Patch(RockGaussianBlurStepOffset + 0x2D1, 0x90, 0x90);
+        Patch(RockGaussianBlurStepOffset + 0x3A0, 0x90, 0x90);
+        Patch(RockGaussianBlurStepOffset + 0x3B6, 0x90, 0x90);
+
         // Bloom blur: copy the result from 0,0 (mov reg, [position] -> xor reg, reg)
         Patch(RockGaussianBlurOffset + 0xBA, 0x31, 0xC0, 0x90, 0x90);
         Patch(RockGaussianBlurOffset + 0xBF, 0x31, 0xC9, 0x90, 0x90);
