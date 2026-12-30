@@ -10,11 +10,11 @@ description = "Adds support for 4-player split-screen to the game"
 # P3 and P4 get the next controllers. This changes nothing when you play alone.
 first_controller_plays_p2 = false
 
-# How to split the screen with two players:
-#   true  = top and bottom
-#   false = side by side
-# Three and four players always use the same layout.
-2p_horizontal_layout = false
+# How to split the screen with two or three players:
+#   true  = top and bottom (with three players, P1 gets the whole top half)
+#   false = side by side (with three players, P1 gets the whole left half)
+# Four players always use the same layout.
+horizontal_layout = false
 
 # How to fit the views on the screen with two players:
 #   true  = add black bars, so each view keeps the shape of the whole screen

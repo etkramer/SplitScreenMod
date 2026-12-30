@@ -173,7 +173,8 @@ public class SplitScreen : Script
     }
 
     /// <summary>
-    /// Letterboxes the views of two players: halves the side that the split left at full length and
+    /// Adds the layouts that the engine doesn't have: three players with P1 on the left half, and
+    /// letterboxing for two players. That halves the side that the split left at full length and
     /// centers it, so that each view has the shape of the window.
     /// </summary>
     /// <remarks>
@@ -184,9 +185,20 @@ public class SplitScreen : Script
     {
         self.LayoutPlayers();
 
+        var players = Game.GetEngine().GamePlayers;
+        if (players.Count == 3 && !Config.UseHorizontalLayout)
+        {
+            players[0].Size = new(0.5f, 1f);
+            players[0].Origin = new(0f, 0f);
+            players[1].Size = new(0.5f, 0.5f);
+            players[1].Origin = new(0.5f, 0f);
+            players[2].Size = new(0.5f, 0.5f);
+            players[2].Origin = new(0.5f, 0.5f);
+            return;
+        }
+
         // Three views can't be letterboxed: the engine blacks out the whole screen if the views
         // don't form a rectangle together. Four already have the shape of the window.
-        var players = Game.GetEngine().GamePlayers;
         if (!Config.UseLetterboxing || players.Count != 2)
         {
             return;
