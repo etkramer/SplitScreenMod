@@ -87,8 +87,11 @@ public sealed class SplitScreenAspect : Script
         {
             // Follows the camera blend, so that the zoom doesn't jump when it ends
             var nextScale = GetWidthScale(nextTarget, windowAspect, stretch);
-            var remaining = camera.BlendTimeToGo / camera.BlendParams.BlendTime;
-            scale = float.Lerp(nextScale, scale, remaining);
+            var time = 1f - camera.BlendTimeToGo / camera.BlendParams.BlendTime;
+
+            // The curve of the game's BlendToCameraTarget
+            var blend = time < 0.5f ? 2f * time * time : 1f - 2f * (1f - time) * (1f - time);
+            scale = float.Lerp(scale, nextScale, blend);
         }
 
         var view = camera.CameraCache.POV;
