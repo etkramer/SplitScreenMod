@@ -86,9 +86,7 @@ public sealed class SplitScreenAspect : Script
 
         // The state can also change during a camera update, which still needs its shape afterwards
         var previousOverride = s_aspectOverride;
-        s_aspectOverride = GetAspects(camera.PCOwner) is var (windowAspect, stretch)
-            ? windowAspect * stretch
-            : null;
+        s_aspectOverride = GetAspects(camera.PCOwner)?.ViewAspect;
 
         s_setFreeCameraConfigBase!(self, config);
 
@@ -110,13 +108,11 @@ public sealed class SplitScreenAspect : Script
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
     static void UpdateCameraRedirect(R3rdPersonCamera self, float deltaTime)
     {
-        if (GetAspects(self.PCOwner) is not var (windowAspect, stretch))
+        if (GetAspects(self.PCOwner) is not var (windowAspect, _, viewAspect))
         {
             self.UpdateCamera(deltaTime);
             return;
         }
-
-        var viewAspect = windowAspect * stretch;
 
         // Never wider than the window, since GetFOVAngleRedirect already widens the FOV of wide views
         s_aspectOverride = MathF.Min(windowAspect, MathF.Max(MaxKeptAspect, viewAspect));
@@ -144,7 +140,7 @@ public sealed class SplitScreenAspect : Script
         // Other cameras don't get the shape of the view from UpdateCameraRedirect
         if (
             self.PlayerCamera is not R3rdPersonCamera
-            || GetAspects(self) is not var (_, stretch)
+            || GetAspects(self) is not var (_, stretch, _)
             || stretch <= 1f
         )
         {
@@ -159,10 +155,13 @@ public sealed class SplitScreenAspect : Script
     }
 
     /// <summary>
-    /// Gets the window's aspect ratio and how many times wider the player's view is in comparison.
+    /// Gets the window's aspect ratio, how many times wider the player's view is in comparison, and
+    /// the view's own aspect ratio.
     /// </summary>
     /// <returns>Null in solo play, or if a size isn't known yet</returns>
-    static (float WindowAspect, float Stretch)? GetAspects(PlayerController? controller)
+    static (float WindowAspect, float Stretch, float ViewAspect)? GetAspects(
+        PlayerController? controller
+    )
     {
         if (!GameState.IsMultiplayer())
         {
@@ -178,6 +177,8 @@ public sealed class SplitScreenAspect : Script
             return null;
         }
 
-        return (window.X / window.Y, size.X / size.Y);
+        var windowAspect = window.X / window.Y;
+        var stretch = size.X / size.Y;
+        return (windowAspect, stretch, windowAspect * stretch);
     }
 }
