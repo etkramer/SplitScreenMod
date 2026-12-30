@@ -91,11 +91,12 @@ public sealed unsafe class SplitScreenOptimizations : Script
     /// </remarks>
     static float GetBuildingScale(SceneView* view)
     {
-        var width = view->Width / view->ScreenWidth;
+        var keptWidth = view->ScreenHeight * SplitScreenAspect.MaxKeptAspect;
+        var width = view->Width / MathF.Min(view->ScreenWidth, keptWidth);
         var height = view->Height / view->ScreenHeight;
 
-        // Wide views keep the vertical FOV of solo play and tall ones the horizontal FOV, so the
-        // side that covers less of the window decides the size of objects
+        // Wide views keep the vertical FOV of solo play and tall ones the horizontal FOV, up to
+        // that of 16:9, so the side that covers less of that area decides the size of objects
         var size = MathF.Min(width, height);
 
         // From the FSceneView constructor, but scaled to the view: its minimum is 1, not the size.

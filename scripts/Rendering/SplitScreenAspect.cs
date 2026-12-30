@@ -5,7 +5,7 @@ namespace Etkramer.SplitScreen.Rendering;
 
 /// <summary>
 /// Keeps views from being stretched. Wide views keep the vertical FOV of solo play and tall ones
-/// the horizontal FOV, so neither shows less.
+/// the horizontal FOV, but at most that of a 16:9 window.
 /// </summary>
 /// <remarks>
 /// The native ULocalPlayer::CalcSceneView gives every view the shape of the whole window,
@@ -15,6 +15,9 @@ namespace Etkramer.SplitScreen.Rendering;
 [Script]
 public sealed class SplitScreenAspect : Script
 {
+    /// <summary>The widest window whose full horizontal FOV is kept in tall views.</summary>
+    internal const float MaxKeptAspect = 16f / 9f;
+
     /// <summary>
     /// Gives the camera the shape of its player's view. The game resets both properties on every update.
     /// </summary>
@@ -35,8 +38,7 @@ public sealed class SplitScreenAspect : Script
     }
 
     /// <summary>
-    /// Widens the FOV of views that are wider than the window, which would otherwise show less above
-    /// and below than solo. CalcSceneView gets the FOV from here.
+    /// Fits the FOV to the shape of the player's view. CalcSceneView gets the FOV from here.
     /// </summary>
     /// <remarks>
     /// CameraCache must keep the original FOV, because the game copies it into temporary cameras.
@@ -49,19 +51,45 @@ public sealed class SplitScreenAspect : Script
 
         // Other cameras don't get the shape of the view from UpdateCameraRedirect
         if (
-            self.PlayerCamera is not R3rdPersonCamera
-            || GetAspects(self) is not var (_, stretch)
-            || stretch <= 1f
+            self.PlayerCamera is not R3rdPersonCamera camera
+            || GetAspects(self) is not var (windowAspect, stretch)
         )
         {
             return fov;
         }
 
+        var scale = GetWidthScale(camera.ViewTarget.Target, windowAspect, stretch);
+        if (camera.PendingViewTarget.Target is { } nextTarget && camera.BlendTimeToGo > 0f)
+        {
+            // Follows the camera blend, so that the zoom doesn't jump when it ends
+            var nextScale = GetWidthScale(nextTarget, windowAspect, stretch);
+            var remaining = camera.BlendTimeToGo / camera.BlendParams.BlendTime;
+            scale = float.Lerp(nextScale, scale, remaining);
+        }
+
         var halfFov = float.DegreesToRadians(fov) / 2f;
-        var widened = 2f * MathF.Atan(MathF.Tan(halfFov) * stretch);
+        var scaled = 2f * MathF.Atan(MathF.Tan(halfFov) * scale);
 
         // The range that the game's own SetFOV allows
-        return Math.Clamp(float.RadiansToDegrees(widened), 1f, 170f);
+        return Math.Clamp(float.RadiansToDegrees(scaled), 1f, 170f);
+    }
+
+    /// <summary>
+    /// Gets how many times wider the picture has to be than the camera's horizontal FOV makes it.
+    /// </summary>
+    /// <remarks>
+    /// The gameplay camera and some camera actors widen their FOV with the window. On ultrawide
+    /// windows, a tall view that keeps all of that width looks zoomed out, so it only keeps the
+    /// width of 16:9. The other camera actors have a fixed FOV, which must not be narrowed.
+    /// </remarks>
+    static float GetWidthScale(Actor? viewTarget, float windowAspect, float stretch)
+    {
+        var widensWithWindow =
+            viewTarget is not CameraActor
+            || viewTarget is RCameraActor { bUseAspectRatioCorretion: true };
+        var keptWidth = widensWithWindow ? MathF.Min(1f, MaxKeptAspect / windowAspect) : 1f;
+
+        return MathF.Max(stretch, keptWidth);
     }
 
     /// <summary>
