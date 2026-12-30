@@ -1,11 +1,13 @@
+using System.Runtime.InteropServices;
 using BmSDK.BmGame;
 using BmSDK.Engine;
+using Etkramer.SplitScreen.Native;
 
 namespace Etkramer.SplitScreen.Rendering;
 
 /// <summary>
 /// Keeps views from being stretched. Wide views keep the vertical FOV of solo play and tall ones
-/// the horizontal FOV, so neither shows less.
+/// the horizontal FOV, but at most that of a 16:9 window.
 /// </summary>
 /// <remarks>
 /// The native ULocalPlayer::CalcSceneView gives every view the shape of the whole window,
@@ -15,23 +17,70 @@ namespace Etkramer.SplitScreen.Rendering;
 [Script]
 public sealed class SplitScreenAspect : Script
 {
+    /// <summary>The widest window whose full horizontal FOV is kept in tall views.</summary>
+    internal const float MaxKeptAspect = 16f / 9f;
+
+    /// <summary>The widest shape that the game gets to see. Only limited during a camera update.</summary>
+    static float s_maxAspect = float.PositiveInfinity;
+
     /// <summary>
-    /// Gives the camera the shape of its player's view. The game resets both properties on every update.
+    /// FViewport::GetDesiredAspectRatio, which returns the shape of the window.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+    delegate float GetDesiredAspectRatioDelegate(IntPtr viewport);
+
+    static GetDesiredAspectRatioDelegate? s_getDesiredAspectRatioBase;
+
+    public override void Main()
+    {
+        s_getDesiredAspectRatioBase = DetourUtil.NewDetour<GetDesiredAspectRatioDelegate>(
+            GameBuild.Offset(epic: 0x25A940, steam: 0x25A500),
+            GetDesiredAspectRatioDetour
+        );
+    }
+
+    /// <summary>
+    /// Limits how far the game widens the FOV of a camera with the window.
     /// </summary>
     /// <remarks>
-    /// Letterboxed views need this too: on ultrawide windows, menu, dialogue and cutscene cameras ask
-    /// for 16:9, and the engine would black out the whole screen.
+    /// The gameplay camera and some camera actors widen their FOV by this shape. On ultrawide
+    /// windows, a tall view that keeps all of that width looks zoomed out. The other camera actors
+    /// have a fixed FOV and never ask for the shape, so they aren't cropped.
+    /// </remarks>
+    static float GetDesiredAspectRatioDetour(IntPtr viewport) =>
+        MathF.Min(s_getDesiredAspectRatioBase!(viewport), s_maxAspect);
+
+    /// <summary>
+    /// Gives the camera the shape of its player's view and narrows its FOV in tall views. The game
+    /// resets the shape on every update.
+    /// </summary>
+    /// <remarks>
+    /// The FOV is limited during the update, so that camera blends and the temporary cameras that copy
+    /// it from CameraCache, for example on death, use the narrowed one. The limit must not stay
+    /// active, because the engine also uses the shape of the window to place the views.
+    /// <para/>
+    /// Letterboxed views need the shape too: on ultrawide windows, menu, dialogue and cutscene cameras
+    /// ask for 16:9, and the engine would black out the whole screen.
     /// </remarks>
     [Redirect(typeof(R3rdPersonCamera), nameof(R3rdPersonCamera.UpdateCamera))]
     static void UpdateCameraRedirect(R3rdPersonCamera self, float deltaTime)
     {
+        if (GetAspects(self.PCOwner) is not var (windowAspect, stretch))
+        {
+            self.UpdateCamera(deltaTime);
+            return;
+        }
+
+        var viewAspect = windowAspect * stretch;
+
+        // Only limits tall views, since the others are at least as wide as the window
+        s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
+
         self.UpdateCamera(deltaTime);
 
-        if (GetAspects(self.PCOwner) is var (windowAspect, stretch))
-        {
-            self.bConstrainAspectRatio = true;
-            self.ConstrainedAspectRatio = windowAspect * stretch;
-        }
+        s_maxAspect = float.PositiveInfinity;
+        self.bConstrainAspectRatio = true;
+        self.ConstrainedAspectRatio = viewAspect;
     }
 
     /// <summary>
@@ -39,8 +88,8 @@ public sealed class SplitScreenAspect : Script
     /// and below than solo. CalcSceneView gets the FOV from here.
     /// </summary>
     /// <remarks>
-    /// CameraCache must keep the original FOV, because the game copies it into temporary cameras.
-    /// That's why we can't set the FOV in <see cref="UpdateCameraRedirect"/>.
+    /// CameraCache must not contain the widened FOV, because the game copies it into temporary
+    /// cameras, which would then be widened again.
     /// </remarks>
     [Redirect(typeof(PlayerController), nameof(PlayerController.GetFOVAngle))]
     static float GetFOVAngleRedirect(PlayerController self)
