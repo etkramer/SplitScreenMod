@@ -14,7 +14,7 @@ first_controller_plays_p2 = false
 #   true  = top and bottom
 #   false = side by side
 # Three and four players always use the same layout.
-2p_horizontal_layout = true
+2p_horizontal_layout = false
 
 # How to fit the views on the screen with two players:
 #   true  = add black bars, so each view keeps the shape of the whole screen

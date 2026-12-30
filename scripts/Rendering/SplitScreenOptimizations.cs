@@ -96,7 +96,7 @@ public sealed unsafe class SplitScreenOptimizations : Script
         var height = view->Height / view->ScreenHeight;
 
         // Wide views keep the vertical FOV of solo play and tall ones the horizontal FOV, up to
-        // that of 16:9, so the side that covers less of that area decides the size of objects
+        // that of 4:3, so the side that covers less of that area decides the size of objects
         var size = MathF.Min(width, height);
 
         // From the FSceneView constructor, but scaled to the view: its minimum is 1, not the size.
