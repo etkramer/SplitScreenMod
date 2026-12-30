@@ -1,3 +1,4 @@
+using BmSDK;
 using BmSDK.BmGame;
 using BmSDK.Engine;
 
@@ -39,8 +40,7 @@ public sealed class SplitScreenAspect : Script
         self.bConstrainAspectRatio = true;
         self.ConstrainedAspectRatio = windowAspect * stretch;
 
-        // The game doesn't refresh the cache of a locked camera, so the FOV is already narrowed
-        if (stretch < 1f && !self.LockInPlace)
+        if (stretch < 1f)
         {
             NarrowCachedFov(self, windowAspect, stretch);
         }
@@ -82,35 +82,33 @@ public sealed class SplitScreenAspect : Script
     /// </remarks>
     static void NarrowCachedFov(R3rdPersonCamera camera, float windowAspect, float stretch)
     {
-        var scale = GetWidthScale(camera.ViewTarget.Target, windowAspect, stretch);
-        if (camera.PendingViewTarget.Target is { } nextTarget)
+        // Starts from the FOVs of the view targets, since a locked camera's cache is already narrowed
+        var fov = GetNarrowedFov(camera.ViewTarget, windowAspect, stretch);
+        if (camera.PendingViewTarget.Target is not null)
         {
             // Follows the camera blend, so that the zoom doesn't jump when it ends
-            var nextScale = GetWidthScale(nextTarget, windowAspect, stretch);
+            var nextFov = GetNarrowedFov(camera.PendingViewTarget, windowAspect, stretch);
             var time = 1f - camera.BlendTimeToGo / camera.BlendParams.BlendTime;
-
-            // The curve of the game's BlendToCameraTarget
-            var blend = time < 0.5f ? 2f * time * time : 1f - 2f * (1f - time) * (1f - time);
-            scale = float.Lerp(scale, nextScale, blend);
+            fov = GameObject.FInterpEaseInOut(fov, nextFov, time, camera.BlendParams.BlendExp);
         }
 
         var view = camera.CameraCache.POV;
-        view.FOV = ScaleFov(view.FOV, scale);
+        view.FOV = fov;
         camera.CameraCache.POV = view;
     }
 
     /// <summary>
-    /// Gets how much of the camera's width a tall view keeps.
+    /// Gets the FOV of a view target, narrowed for a tall view.
     /// </summary>
     /// <remarks>
     /// The gameplay camera and some camera actors widen their FOV with the window. On ultrawide
     /// windows, a tall view that keeps all of that width looks zoomed out, so it only keeps the
     /// width of 16:9. The other camera actors have a fixed FOV, which must not be narrowed.
     /// </remarks>
-    static float GetWidthScale(Actor? viewTarget, float windowAspect, float stretch) =>
-        viewTarget is CameraActor and not RCameraActor { bUseAspectRatioCorretion: true }
-            ? 1f
-            : Math.Clamp(MaxKeptAspect / windowAspect, stretch, 1f);
+    static float GetNarrowedFov(Camera.FTViewTarget view, float windowAspect, float stretch) =>
+        view.Target is CameraActor and not RCameraActor { bUseAspectRatioCorretion: true }
+            ? view.POV.FOV
+            : ScaleFov(view.POV.FOV, Math.Clamp(MaxKeptAspect / windowAspect, stretch, 1f));
 
     /// <summary>
     /// Makes the picture of an FOV in degrees wider or narrower by a factor.
