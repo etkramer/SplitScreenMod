@@ -20,8 +20,11 @@ public sealed class SplitScreenAspect : Script
     /// <summary>The widest window whose full horizontal FOV is kept in tall views.</summary>
     internal const float MaxKeptAspect = 4f / 3f;
 
-    /// <summary>The widest shape that the game gets to see. Only limited during a camera update.</summary>
-    static float s_maxAspect = float.PositiveInfinity;
+    /// <summary>
+    /// The shape that the game gets to see instead of the window's. Only set while the game updates a
+    /// camera or picks its position.
+    /// </summary>
+    static float? s_aspectOverride;
 
     /// <summary>
     /// FViewport::GetDesiredAspectRatio, which returns the shape of the window.
@@ -55,7 +58,8 @@ public sealed class SplitScreenAspect : Script
     }
 
     /// <summary>
-    /// Limits how far the game widens the FOV of a camera with the window.
+    /// Makes the game choose the FOV and position of a camera for the player's view instead of the
+    /// whole window.
     /// </summary>
     /// <remarks>
     /// The gameplay camera and some camera actors widen their FOV by this shape. On wide
@@ -63,15 +67,15 @@ public sealed class SplitScreenAspect : Script
     /// have a fixed FOV and never ask for the shape, so they aren't cropped.
     /// </remarks>
     static float GetDesiredAspectRatioDetour(IntPtr viewport) =>
-        MathF.Min(s_getDesiredAspectRatioBase!(viewport), s_maxAspect);
+        s_aspectOverride ?? s_getDesiredAspectRatioBase!(viewport);
 
     /// <summary>
-    /// Makes the game pick the camera position that fits the FOV of tall views.
+    /// Makes the game pick the camera position that fits the shape of the player's view.
     /// </summary>
     /// <remarks>
     /// Some configs have a second position for 4:3, further behind the player and less far to the
     /// side. The game chooses by the shape of the window, so tall views would get the one for 16:9
-    /// and show the player too close to the edge.
+    /// and show the player too close to the edge. Wide views in a 4:3 window would get the one for 4:3.
     /// </remarks>
     static unsafe void SetFreeCameraConfigDetour(
         IntPtr self,
@@ -80,15 +84,15 @@ public sealed class SplitScreenAspect : Script
     {
         var camera = MarshalUtil.ToManaged<R3rdPersonCamera>(&self);
 
-        // The state can also change during a camera update, which still needs its limit afterwards
-        var previousMaxAspect = s_maxAspect;
-        s_maxAspect = GetAspects(camera.PCOwner) is var (windowAspect, stretch)
-            ? MathF.Max(MaxKeptAspect, windowAspect * stretch)
-            : float.PositiveInfinity;
+        // The state can also change during a camera update, which still needs its shape afterwards
+        var previousOverride = s_aspectOverride;
+        s_aspectOverride = GetAspects(camera.PCOwner) is var (windowAspect, stretch)
+            ? windowAspect * stretch
+            : null;
 
         s_setFreeCameraConfigBase!(self, config);
 
-        s_maxAspect = previousMaxAspect;
+        s_aspectOverride = previousOverride;
     }
 
     /// <summary>
@@ -97,7 +101,7 @@ public sealed class SplitScreenAspect : Script
     /// </summary>
     /// <remarks>
     /// The FOV is limited during the update, so that camera blends and the temporary cameras that copy
-    /// it from CameraCache, for example on death, use the narrowed one. The limit must not stay
+    /// it from CameraCache, for example on death, use the narrowed one. The override must not stay
     /// active, because the engine also uses the shape of the window to place the views.
     /// <para/>
     /// Letterboxed views need the shape too: on ultrawide windows, menu, dialogue and cutscene cameras
@@ -113,11 +117,13 @@ public sealed class SplitScreenAspect : Script
         }
 
         var viewAspect = windowAspect * stretch;
-        s_maxAspect = MathF.Max(MaxKeptAspect, viewAspect);
+
+        // Never wider than the window, since GetFOVAngleRedirect already widens the FOV of wide views
+        s_aspectOverride = MathF.Min(windowAspect, MathF.Max(MaxKeptAspect, viewAspect));
 
         self.UpdateCamera(deltaTime);
 
-        s_maxAspect = float.PositiveInfinity;
+        s_aspectOverride = null;
         self.bConstrainAspectRatio = true;
         self.ConstrainedAspectRatio = viewAspect;
     }
