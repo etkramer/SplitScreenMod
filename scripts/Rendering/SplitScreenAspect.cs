@@ -107,15 +107,10 @@ public sealed class SplitScreenAspect : Script
     /// windows, a tall view that keeps all of that width looks zoomed out, so it only keeps the
     /// width of 16:9. The other camera actors have a fixed FOV, which must not be narrowed.
     /// </remarks>
-    static float GetWidthScale(Actor? viewTarget, float windowAspect, float stretch)
-    {
-        var widensWithWindow =
-            viewTarget is not CameraActor
-            || viewTarget is RCameraActor { bUseAspectRatioCorretion: true };
-        var keptWidth = widensWithWindow ? MathF.Min(1f, MaxKeptAspect / windowAspect) : 1f;
-
-        return MathF.Max(stretch, keptWidth);
-    }
+    static float GetWidthScale(Actor? viewTarget, float windowAspect, float stretch) =>
+        viewTarget is CameraActor and not RCameraActor { bUseAspectRatioCorretion: true }
+            ? 1f
+            : Math.Clamp(MaxKeptAspect / windowAspect, stretch, 1f);
 
     /// <summary>
     /// Makes the picture of an FOV in degrees wider or narrower by a factor.
