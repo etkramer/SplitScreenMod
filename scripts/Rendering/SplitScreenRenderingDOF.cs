@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Etkramer.SplitScreen.Native;
 using static Etkramer.SplitScreen.Native.GameBuild;
@@ -7,7 +8,7 @@ namespace Etkramer.SplitScreen.Rendering;
 
 // Fixes a bug with the DOF/bloom effects where P1's bloom is rendered over P2's screen
 [Script]
-public sealed class SplitScreenRenderingDOF : Script
+public sealed unsafe class SplitScreenRenderingDOF : Script
 {
     private static readonly IntPtr RockGaussianBlurOffset = GameBuild.Offset(
         epic: 0x5A1DE0,
@@ -76,8 +77,11 @@ public sealed class SplitScreenRenderingDOF : Script
     /// </summary>
     private static void PatchBloomForSplitScreen()
     {
-        // Always clear the half-size buffer (jz -> nop)
-        Patch(RockOnBloomGatherPassOffset + 0x261, 0x90, 0x90);
+        // First downsample: fill the rest of the half-size buffer too
+        PatchCall(
+            RockOnBloomGatherPassOffset + 0x5BA,
+            (nint)(delegate* unmanaged[Cdecl]<Quad, void>)&DrawWithRepeatedEdge
+        );
 
         // First downsample: read from the view's position, not half of it (sar reg, 1 -> nop)
         Patch(RockOnBloomGatherPassOffset + 0x561, 0x90, 0x90);
@@ -112,6 +116,44 @@ public sealed class SplitScreenRenderingDOF : Script
             Patch(render + 0x160, 0x90, 0x90, 0x90);
             Patch(render + 0x1CA, 0x90, 0x90, 0x90);
         }
+    }
+
+    /// <summary>
+    /// Draws a view and repeats its last column and row up to the end of the buffer. The blurs read
+    /// past the edge, where a view that fills the buffer gets its last pixel again.
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void DrawWithRepeatedEdge(Quad view)
+    {
+        view.Draw();
+
+        var rest = new Vector2(view.TargetSizeX, view.TargetSizeY) - view.Size;
+        var lastPixel = view.UV + view.SizeUV - (view.SizeUV / view.Size / 2);
+
+        var right = view with
+        {
+            Position = new(view.Size.X, 0),
+            Size = new(rest.X, view.Size.Y),
+            UV = new(lastPixel.X, view.UV.Y),
+            SizeUV = new(0, view.SizeUV.Y),
+        };
+        var bottom = view with
+        {
+            Position = new(0, view.Size.Y),
+            Size = new(view.Size.X, rest.Y),
+            UV = new(view.UV.X, lastPixel.Y),
+            SizeUV = new(view.SizeUV.X, 0),
+        };
+        var corner = view with
+        {
+            Position = view.Size,
+            Size = rest,
+            UV = lastPixel,
+            SizeUV = Vector2.Zero,
+        };
+        right.Draw();
+        bottom.Draw();
+        corner.Draw();
     }
 
     private static void DOFBlurDetour(

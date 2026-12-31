@@ -17,7 +17,6 @@ public sealed unsafe class SplitScreenMotionBlur : Script
 {
     private static readonly nint s_cameraPass = GameBuild.Offset(epic: 0x5EA7B0, steam: 0x5E9390);
     private static readonly nint s_smearPass = GameBuild.Offset(epic: 0x5EAA20, steam: 0x5E9600);
-    private static readonly nint s_drawQuad = GameBuild.Offset(epic: 0x591C60, steam: 0x590540);
     private static readonly nint s_begin = GameBuild.Offset(epic: 0x5B7060, steam: 0x5B5600);
     private static readonly nint s_finish = GameBuild.Offset(epic: 0x5B7110, steam: 0x5B56B0);
     private static readonly nint s_targets = GameBuild.Offset(epic: 0x127AF58, steam: 0x1290338);
@@ -26,21 +25,6 @@ public sealed unsafe class SplitScreenMotionBlur : Script
     // In FSceneRenderer::RenderVelocities: the smear pass call, and the clear after a camera cut
     private static readonly nint s_smearCall = GameBuild.Offset(epic: 0x5F65E5, steam: 0x5F4C65);
     private static readonly nint s_cameraCut = GameBuild.Offset(epic: 0x5F6082, steam: 0x5F4702);
-
-    /// <summary>The parameters of DrawDenormalizedQuad.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Quad
-    {
-        public Vector2 Position;
-        public Vector2 Size;
-        public Vector2 UV;
-        public Vector2 SizeUV;
-        public uint TargetSizeX;
-        public uint TargetSizeY;
-        public uint TextureSizeX;
-        public uint TextureSizeY;
-        public float Z;
-    }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void ViewPass(IntPtr view);
@@ -120,12 +104,6 @@ public sealed unsafe class SplitScreenMotionBlur : Script
         quad.UV = s_viewPosition;
         quad.TargetSizeX = (uint)quad.Size.X;
         quad.TargetSizeY = (uint)quad.Size.Y;
-        ((delegate* unmanaged[Cdecl]<Quad, void>)MemUtil.GetPointer(s_drawQuad))(quad);
-    }
-
-    private static void PatchCall(nint offset, nint target)
-    {
-        var relative = (int)(target - (MemUtil.GetIntPointer(offset) + 5));
-        Patch(offset, [0xE8, .. BitConverter.GetBytes(relative)]);
+        quad.Draw();
     }
 }

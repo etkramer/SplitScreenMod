@@ -35,4 +35,11 @@ public static unsafe class GameBuild
         bytes.CopyTo(new Span<byte>((void*)address, bytes.Length));
         PInvoke.VirtualProtect(address, size, oldProtect, out _);
     }
+
+    /// <summary>Makes a 5-byte call instruction at an offset call another function.</summary>
+    public static void PatchCall(nint offset, nint target)
+    {
+        var relative = (int)(target - (MemUtil.GetIntPointer(offset) + 5));
+        Patch(offset, [0xE8, .. BitConverter.GetBytes(relative)]);
+    }
 }
