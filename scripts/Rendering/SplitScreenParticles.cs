@@ -29,7 +29,7 @@ public sealed unsafe class SplitScreenParticles : Script
     public override void Main()
     {
         var setViewport = (nint)
-            (delegate* unmanaged[Stdcall]<uint*, float, uint, uint, float, void>)&SetViewport;
+            (delegate* unmanaged[Stdcall]<SceneView*, float, uint, uint, float, void>)&SetViewport;
 
         // Pass the view instead of 0,0 (push 0; push 0; call -> push view; call)
         Patch(s_shrinkScene + 0x95, 0x53);
@@ -39,18 +39,14 @@ public sealed unsafe class SplitScreenParticles : Script
         Patch(s_draw + 0x3BB, 0x90, 0x90);
 
         PatchCall(s_draw + 0x1026, (nint)(delegate* unmanaged[Cdecl]<Quad, void>)&DrawOverView);
-
-        base.Main();
     }
 
     /// <summary>Moves the viewport in a small buffer from the top left to the view's area.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static void SetViewport(uint* view, float minZ, uint sizeX, uint sizeY, float maxZ)
+    private static void SetViewport(SceneView* view, float minZ, uint sizeX, uint sizeY, float maxZ)
     {
-        // The view's position and size on screen
-        var rect = view + 0x10;
-        var downsampleFactor = rect[2] / sizeX;
-        s_viewPosition = new(rect[0] / downsampleFactor, rect[1] / downsampleFactor);
+        var downsampleFactor = view->RenderTargetSizeX / sizeX;
+        s_viewPosition = view->GetRenderTargetPosition(downsampleFactor);
 
         Viewport.Set(s_viewPosition, s_viewPosition + new Vector2(sizeX, sizeY));
     }

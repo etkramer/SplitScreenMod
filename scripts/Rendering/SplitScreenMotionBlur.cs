@@ -26,7 +26,7 @@ public sealed unsafe class SplitScreenMotionBlur : Script
     private static readonly nint s_cameraCut = GameBuild.Offset(epic: 0x5F6082, steam: 0x5F4702);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void ViewPass(IntPtr view);
+    private delegate void ViewPass(SceneView* view);
 
     private static ViewPass? s_cameraPassOriginal;
     private static Vector2 s_viewPosition;
@@ -51,39 +51,34 @@ public sealed unsafe class SplitScreenMotionBlur : Script
         Patch(s_cameraCut, 0x56);
         PatchCall(s_cameraCut + 1, MemUtil.GetIntPointer(s_cameraPass));
         Patch(s_cameraCut + 6, 0x59, 0xE9, 0xF5, 0x00, 0x00, 0x00);
-
-        base.Main();
     }
 
     /// <summary>
     /// Smears a view's velocities and leaves them at the top left of the buffer. That overwrites
     /// the views before it, so it must run right before the view is blurred.
     /// </summary>
-    public static void SmearToOrigin(IntPtr view)
+    public static void SmearToOrigin(SceneView* view)
     {
         var targets = MemUtil.GetIntPointer(s_targets);
         ((delegate* unmanaged[Thiscall]<nint, void>)MemUtil.GetPointer(s_begin))(targets);
         SetViewport(view, atOrigin: true);
-        ((delegate* unmanaged[Cdecl]<nint, void>)MemUtil.GetPointer(s_smearPass))(view);
+        ((delegate* unmanaged[Cdecl]<SceneView*, void>)MemUtil.GetPointer(s_smearPass))(view);
         ((delegate* unmanaged[Thiscall]<nint, void>)MemUtil.GetPointer(s_finish))(targets);
     }
 
-    private static void CameraPassDetour(IntPtr view)
+    private static void CameraPassDetour(SceneView* view)
     {
         SetViewport(view, atOrigin: false);
         s_cameraPassOriginal!(view);
     }
 
-    private static void SetViewport(IntPtr view, bool atOrigin)
+    private static void SetViewport(SceneView* view, bool atOrigin)
     {
         var downsampleFactor = *MemUtil.GetPointer<uint>(s_targets + 0x48);
-        var rect = (uint*)(view + 0x40);
-        s_viewPosition = new(rect[0] / downsampleFactor, rect[1] / downsampleFactor);
+        s_viewPosition = view->GetRenderTargetPosition(downsampleFactor);
 
         var min = atOrigin ? Vector2.Zero : s_viewPosition;
-        var max = min + new Vector2(rect[2] / downsampleFactor, rect[3] / downsampleFactor);
-
-        Viewport.Set(min, max);
+        Viewport.Set(min, min + view->GetRenderTargetSize(downsampleFactor));
     }
 
     /// <summary>Reads from the view's position and fills the viewport, as in single-player.</summary>

@@ -91,9 +91,10 @@ public sealed unsafe class SplitScreenOptimizations : Script
     /// </remarks>
     static float GetBuildingScale(SceneView* view)
     {
-        var keptWidth = view->ScreenHeight * SplitScreenAspect.MaxKeptAspect;
-        var width = view->Width / MathF.Min(view->ScreenWidth, keptWidth);
-        var height = view->Height / view->ScreenHeight;
+        // This is the game's own view, so its render target size is that of the whole screen
+        var keptWidth = view->RenderTargetSizeY * SplitScreenAspect.MaxKeptAspect;
+        var width = view->Width / MathF.Min(view->RenderTargetSizeX, keptWidth);
+        var height = view->Height / view->RenderTargetSizeY;
 
         // Wide views keep the vertical FOV of solo play and tall ones the horizontal FOV, up to
         // that of 4:3, so the side that covers less of that area decides the size of objects
@@ -126,43 +127,5 @@ public sealed unsafe class SplitScreenOptimizations : Script
     {
         public SceneView** Views;
         public int ViewCount;
-    }
-
-    /// <summary>
-    /// The parts of FSceneView that decide how far objects are drawn.
-    /// </summary>
-    [StructLayout(LayoutKind.Explicit)]
-    struct SceneView
-    {
-        [FieldOffset(56)]
-        public float Width;
-
-        [FieldOffset(60)]
-        public float Height;
-
-        [FieldOffset(72)]
-        public int ScreenWidth;
-
-        [FieldOffset(76)]
-        public int ScreenHeight;
-
-        /// <summary>
-        /// Second value on the diagonal of the projection matrix: 1 / tan(vertical FOV / 2).
-        /// </summary>
-        [FieldOffset(180)]
-        public float ProjectionY;
-
-        /// <summary>
-        /// Scales the distance from which small objects are skipped.
-        /// </summary>
-        [FieldOffset(1636)]
-        public float ScreenAreaCullValue;
-
-        /// <summary>
-        /// Scales the squared distance up to which detailed buildings are drawn. Its square root
-        /// scales the distance at which particles fade out.
-        /// </summary>
-        [FieldOffset(1640)]
-        public float MassiveLodFovScale;
     }
 }
