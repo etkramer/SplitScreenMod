@@ -20,7 +20,6 @@ public sealed unsafe class SplitScreenMotionBlur : Script
     private static readonly nint s_begin = GameBuild.Offset(epic: 0x5B7060, steam: 0x5B5600);
     private static readonly nint s_finish = GameBuild.Offset(epic: 0x5B7110, steam: 0x5B56B0);
     private static readonly nint s_targets = GameBuild.Offset(epic: 0x127AF58, steam: 0x1290338);
-    private static readonly nint s_rhi = GameBuild.Offset(epic: 0x1236618, steam: 0x124B9F8);
 
     // In FSceneRenderer::RenderVelocities: the smear pass call, and the clear after a camera cut
     private static readonly nint s_smearCall = GameBuild.Offset(epic: 0x5F65E5, steam: 0x5F4C65);
@@ -84,17 +83,7 @@ public sealed unsafe class SplitScreenMotionBlur : Script
         var min = atOrigin ? Vector2.Zero : s_viewPosition;
         var max = min + new Vector2(rect[2] / downsampleFactor, rect[3] / downsampleFactor);
 
-        var rhi = *MemUtil.GetPointer<nint>(s_rhi);
-        var set = *(delegate* unmanaged[Thiscall]<
-            nint,
-            uint,
-            uint,
-            float,
-            uint,
-            uint,
-            float,
-            void>*)(*(nint*)rhi + 0x138);
-        set(rhi, (uint)min.X, (uint)min.Y, 0, (uint)max.X, (uint)max.Y, 1);
+        Viewport.Set(min, max);
     }
 
     /// <summary>Reads from the view's position and fills the viewport, as in single-player.</summary>
