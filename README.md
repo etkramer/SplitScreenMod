@@ -36,7 +36,7 @@ In game:
 Edit `mod.toml` in the mod folder, under `[options]`, and restart the game afterwards:
 
 - `first_controller_plays_p2`: `false` (default) shares P1 between the keyboard/mouse and the first controller. `true` gives the keyboard/mouse to P1 alone, so the first controller plays P2, the second P3 and so on. Solo play always shares them
-- `2p_horizontal_layout`: split the screen top/bottom (`true`) or side by side (`false`)
+- `horizontal_layout`: split the screen top/bottom (`true`) or side by side (`false`, default). With three players, P1 gets the whole top or left half, and P2 and P3 share the other one. Four players always get a quarter each
 - `letterboxing`: `false` (default) fills each half of the screen with a larger view, with no stretching. `true` adds black bars instead. Only applies to two players
 - `optimizations`: `true` draws detailed buildings less far in small views, fades out particles earlier and skips small distant objects in split-screen, for slower PCs. `false` (default) draws the same detail as in solo play
 - `players`: character and suit for P2, P3 and P4, e.g. `["Playable_Batman", "Beyond"]`. Picking the same character as P1 with a different suit works too. You can also pick these from the main menu with C / V / B

@@ -25,7 +25,7 @@ public sealed record SplitScreenConfig(
         var options = value as TomlTable ?? [];
 
         return new(
-            UseHorizontalLayout: ReadBool(options, "2p_horizontal_layout", false),
+            UseHorizontalLayout: ReadBool(options, "horizontal_layout", false),
             UseLetterboxing: ReadBool(options, "letterboxing", false),
             UseOptimizations: ReadBool(options, "optimizations", false),
             FirstControllerPlaysP2: ReadBool(options, "first_controller_plays_p2", false),
