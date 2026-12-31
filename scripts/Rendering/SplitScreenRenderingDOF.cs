@@ -131,6 +131,11 @@ public sealed class SplitScreenRenderingDOF : Script
         Vector2 sampleMaskMax
     )
     {
+        if (motionBlurActive != 0)
+        {
+            SplitScreenMotionBlur.SmearToOrigin(view);
+        }
+
         s_dofBlurOriginal!.Invoke(
             view,
             clearBuffer,
